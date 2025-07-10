@@ -430,19 +430,53 @@ profile_generator = UserProfileGenerator(db_manager)
 
 # API端点定义
 
-@app.get("/")
+@app.get("/", response_class=HTMLResponse)
 async def root():
-    """根路径，返回API信息"""
-    return {
-        "message": "智能体个性化学习系统API",
-        "version": "1.0.0",
-        "status": "running",
-        "endpoints": {
-            "get_user_profile": "/get_user_profile?user_id={user_id}",
-            "health_check": "/health",
-            "docs": "/docs"
-        }
-    }
+    """根路径重定向到配置界面"""
+    return HTMLResponse(content="""
+    <html>
+    <head>
+        <title>智能体个性化学习系统</title>
+        <meta charset="UTF-8">
+        <style>
+            body { font-family: Arial, sans-serif; text-align: center; padding: 50px; }
+            .container { max-width: 600px; margin: 0 auto; }
+            .btn { display: inline-block; padding: 12px 24px; margin: 10px;
+                   background: #007bff; color: white; text-decoration: none;
+                   border-radius: 5px; }
+            .btn:hover { background: #0056b3; }
+        </style>
+    </head>
+    <body>
+        <div class="container">
+            <h1>🤖 智能体个性化学习系统</h1>
+            <p>欢迎使用智能体个性化学习系统！</p>
+
+            <div>
+                <a href="/login" class="btn">🔑 用户登录</a>
+                <a href="/chat" class="btn">🤖 智能体对话</a>
+                <a href="/config" class="btn">📱 配置界面</a>
+                <a href="/docs" class="btn">📚 API文档</a>
+                <a href="/health" class="btn">🔍 健康检查</a>
+            </div>
+
+            <div style="margin-top: 30px;">
+                <h3>🚀 快速开始</h3>
+                <ol style="text-align: left; max-width: 400px; margin: 0 auto;">
+                    <li>点击"配置界面"进行系统配置</li>
+                    <li>配置数据库连接和身份认证</li>
+                    <li>设置Dify对接参数</li>
+                    <li>开始使用个性化学习服务</li>
+                </ol>
+            </div>
+
+            <div style="margin-top: 30px; color: #666;">
+                <p>版本: v1.1.1 | <a href="https://github.com/nacoo/smartstudio">GitHub</a></p>
+            </div>
+        </div>
+    </body>
+    </html>
+    """)
 
 @app.get("/health")
 async def health_check():
@@ -712,48 +746,478 @@ async def config_interface():
         </html>
         """, status_code=404)
 
-@app.get("/", response_class=HTMLResponse)
-async def root():
-    """根路径重定向到配置界面"""
+
+
+
+# ==================== 身份认证相关路由 ====================
+
+@app.get("/auth/user")
+async def get_current_user():
+    """获取当前用户信息（演示版本）"""
+    # 在实际环境中，这里应该从JWT token或session中获取用户信息
+    return {
+        "user_id": "user_001",
+        "username": "张三",
+        "email": "zhangsan@example.com",
+        "authenticated": True,
+        "timestamp": datetime.now().isoformat()
+    }
+
+@app.post("/auth/login")
+async def login(username: str, password: str):
+    """用户登录（演示版本）"""
+    # 在实际环境中，这里应该验证用户凭据
+    if username and password:
+        return {
+            "success": True,
+            "user_id": "user_001",
+            "username": username,
+            "token": "demo-jwt-token",
+            "message": "登录成功"
+        }
+    else:
+        raise HTTPException(status_code=401, detail="用户名或密码错误")
+
+@app.get("/login", response_class=HTMLResponse)
+async def login_page():
+    """登录页面"""
     return HTMLResponse(content="""
     <html>
     <head>
-        <title>智能体个性化学习系统</title>
+        <title>用户登录 - 智能体个性化学习系统</title>
         <meta charset="UTF-8">
+        <meta name="viewport" content="width=device-width, initial-scale=1.0">
+        <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.1.3/dist/css/bootstrap.min.css" rel="stylesheet">
         <style>
-            body { font-family: Arial, sans-serif; text-align: center; padding: 50px; }
-            .container { max-width: 600px; margin: 0 auto; }
-            .btn { display: inline-block; padding: 12px 24px; margin: 10px;
-                   background: #007bff; color: white; text-decoration: none;
-                   border-radius: 5px; }
-            .btn:hover { background: #0056b3; }
+            body {
+                background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+                min-height: 100vh;
+                display: flex;
+                align-items: center;
+                justify-content: center;
+            }
+            .login-card {
+                background: white;
+                border-radius: 15px;
+                padding: 40px;
+                box-shadow: 0 10px 30px rgba(0,0,0,0.2);
+                max-width: 400px;
+                width: 100%;
+            }
         </style>
     </head>
     <body>
-        <div class="container">
-            <h1>🤖 智能体个性化学习系统</h1>
-            <p>欢迎使用智能体个性化学习系统！</p>
-
-            <div>
-                <a href="/config" class="btn">📱 配置界面</a>
-                <a href="/docs" class="btn">📚 API文档</a>
-                <a href="/health" class="btn">🔍 健康检查</a>
+        <div class="login-card">
+            <div class="text-center mb-4">
+                <h2>🤖 智能体学习系统</h2>
+                <p class="text-muted">请登录以开始个性化学习</p>
             </div>
 
-            <div style="margin-top: 30px;">
-                <h3>🚀 快速开始</h3>
-                <ol style="text-align: left; max-width: 400px; margin: 0 auto;">
-                    <li>点击"配置界面"进行系统配置</li>
-                    <li>配置数据库连接和身份认证</li>
-                    <li>设置Dify对接参数</li>
-                    <li>开始使用个性化学习服务</li>
-                </ol>
-            </div>
+            <form id="loginForm">
+                <div class="mb-3">
+                    <label for="username" class="form-label">用户名</label>
+                    <input type="text" class="form-control" id="username" value="demo_user" required>
+                </div>
 
-            <div style="margin-top: 30px; color: #666;">
-                <p>版本: v1.0.0 | <a href="https://github.com/nacoo/smartstudio">GitHub</a></p>
+                <div class="mb-3">
+                    <label for="password" class="form-label">密码</label>
+                    <input type="password" class="form-control" id="password" value="demo_pass" required>
+                </div>
+
+                <button type="submit" class="btn btn-primary w-100">登录</button>
+            </form>
+
+            <div class="text-center mt-3">
+                <small class="text-muted">演示账号: demo_user / demo_pass</small>
             </div>
         </div>
+
+        <script>
+            document.getElementById('loginForm').addEventListener('submit', async (e) => {
+                e.preventDefault();
+
+                const username = document.getElementById('username').value;
+                const password = document.getElementById('password').value;
+
+                try {
+                    const response = await fetch('/auth/login', {
+                        method: 'POST',
+                        headers: {
+                            'Content-Type': 'application/x-www-form-urlencoded',
+                        },
+                        body: `username=${encodeURIComponent(username)}&password=${encodeURIComponent(password)}`
+                    });
+
+                    if (response.ok) {
+                        const data = await response.json();
+                        localStorage.setItem('user_token', data.token);
+                        localStorage.setItem('user_id', data.user_id);
+                        window.location.href = '/chat';
+                    } else {
+                        alert('登录失败，请检查用户名和密码');
+                    }
+                } catch (error) {
+                    alert('登录过程中发生错误');
+                }
+            });
+        </script>
+    </body>
+    </html>
+    """)
+
+# ==================== 智能体对话界面路由 ====================
+
+@app.get("/chat", response_class=HTMLResponse)
+async def chat_interface(request: Request):
+    """智能体对话界面"""
+    # 读取Dify配置
+    dify_config = {}
+    try:
+        with open("dify_config.json", "r", encoding="utf-8") as f:
+            dify_config = json.load(f)
+    except (FileNotFoundError, json.JSONDecodeError):
+        dify_config = {
+            "api_url": "",
+            "api_key": "",
+            "app_id": "",
+            "workflow_enabled": False
+        }
+
+    # 获取用户ID (在实际环境中，这应该从认证系统获取)
+    user_id = "user_001"  # 演示用户ID，实际应该从session或JWT获取
+
+    return HTMLResponse(content=f"""
+    <html>
+    <head>
+        <title>智能体对话 - 智能体个性化学习系统</title>
+        <meta charset="UTF-8">
+        <meta name="viewport" content="width=device-width, initial-scale=1.0">
+        <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.1.3/dist/css/bootstrap.min.css" rel="stylesheet">
+        <link href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.7.2/font/bootstrap-icons.css" rel="stylesheet">
+        <style>
+            body {{
+                font-family: Arial, sans-serif;
+                background-color: #f8f9fa;
+                margin: 0;
+                padding: 0;
+                height: 100vh;
+                display: flex;
+                flex-direction: column;
+            }}
+            .header {{
+                background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+                color: white;
+                padding: 15px;
+                text-align: center;
+            }}
+            .chat-container {{
+                flex: 1;
+                display: flex;
+                flex-direction: column;
+                max-width: 800px;
+                margin: 0 auto;
+                padding: 20px;
+                width: 100%;
+            }}
+            .messages {{
+                flex: 1;
+                overflow-y: auto;
+                margin-bottom: 20px;
+                padding: 15px;
+                background-color: white;
+                border-radius: 10px;
+                box-shadow: 0 2px 10px rgba(0,0,0,0.1);
+            }}
+            .message {{
+                margin-bottom: 15px;
+                padding: 10px 15px;
+                border-radius: 18px;
+                max-width: 80%;
+                word-wrap: break-word;
+            }}
+            .user-message {{
+                background-color: #e3f2fd;
+                margin-left: auto;
+                border-bottom-right-radius: 5px;
+            }}
+            .bot-message {{
+                background-color: #f1f1f1;
+                margin-right: auto;
+                border-bottom-left-radius: 5px;
+            }}
+            .input-area {{
+                display: flex;
+                gap: 10px;
+            }}
+            .input-area input {{
+                flex: 1;
+                padding: 12px;
+                border: 1px solid #ddd;
+                border-radius: 25px;
+                outline: none;
+            }}
+            .input-area button {{
+                background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+                color: white;
+                border: none;
+                border-radius: 25px;
+                padding: 0 20px;
+                cursor: pointer;
+            }}
+            .input-area button:hover {{
+                opacity: 0.9;
+            }}
+            .user-info {{
+                text-align: right;
+                margin-bottom: 10px;
+                font-size: 0.9em;
+                color: #666;
+            }}
+            .loading {{
+                display: none;
+                text-align: center;
+                margin: 10px 0;
+            }}
+            .dot-flashing {{
+                display: inline-block;
+                width: 10px;
+                height: 10px;
+                border-radius: 5px;
+                background-color: #764ba2;
+                animation: dot-flashing 1s infinite linear alternate;
+                animation-delay: 0.5s;
+            }}
+            .dot-flashing::before, .dot-flashing::after {{
+                content: '';
+                display: inline-block;
+                position: absolute;
+                top: 0;
+                width: 10px;
+                height: 10px;
+                border-radius: 5px;
+                background-color: #764ba2;
+                animation: dot-flashing 1s infinite alternate;
+            }}
+            .dot-flashing::before {{
+                left: -15px;
+                animation-delay: 0s;
+            }}
+            .dot-flashing::after {{
+                left: 15px;
+                animation-delay: 1s;
+            }}
+            @keyframes dot-flashing {{
+                0% {{ background-color: #764ba2; }}
+                50%, 100% {{ background-color: #e3e3e3; }}
+            }}
+        </style>
+    </head>
+    <body>
+        <div class="header">
+            <h2>🤖 智能体个性化学习系统</h2>
+            <p>基于您的学习情况提供个性化指导</p>
+        </div>
+
+        <div class="chat-container">
+            <div class="user-info">
+                <span>当前用户: <strong id="current-user">{user_id}</strong></span>
+            </div>
+
+            <div class="messages" id="messages">
+                <div class="message bot-message">
+                    您好！我是您的个性化学习助手。请问有什么可以帮助您的？
+                </div>
+            </div>
+
+            <div class="loading" id="loading">
+                <div class="dot-flashing"></div>
+            </div>
+
+            <div class="input-area">
+                <input type="text" id="user-input" placeholder="请输入您的问题..." />
+                <button id="send-button">
+                    <i class="bi bi-send"></i> 发送
+                </button>
+            </div>
+        </div>
+
+        <script>
+            // 配置信息
+            const config = {{
+                difyApiUrl: "{dify_config.get('api_url', '')}",
+                difyApiKey: "{dify_config.get('api_key', '')}",
+                difyAppId: "{dify_config.get('app_id', '')}",
+                userId: localStorage.getItem('user_id') || "{user_id}",
+                apiEndpoint: "/get_user_profile"
+            }};
+
+            // 检查用户是否已登录
+            function checkLogin() {{
+                const token = localStorage.getItem('user_token');
+                if (!token) {{
+                    // 未登录，重定向到登录页面
+                    window.location.href = '/login';
+                    return false;
+                }}
+                return true;
+            }}
+
+            // DOM元素
+            const messagesContainer = document.getElementById('messages');
+            const userInput = document.getElementById('user-input');
+            const sendButton = document.getElementById('send-button');
+            const loadingIndicator = document.getElementById('loading');
+
+            // 会话ID
+            let conversationId = null;
+
+            // 添加消息到聊天界面
+            function addMessage(content, isUser) {{
+                const messageDiv = document.createElement('div');
+                messageDiv.className = `message ${{isUser ? 'user-message' : 'bot-message'}}`;
+                messageDiv.textContent = content;
+                messagesContainer.appendChild(messageDiv);
+                messagesContainer.scrollTop = messagesContainer.scrollHeight;
+            }}
+
+            // 显示加载指示器
+            function showLoading(show) {{
+                loadingIndicator.style.display = show ? 'block' : 'none';
+            }}
+
+            // 发送消息到Dify
+            async function sendMessageToDify(message) {{
+                if (!config.difyApiUrl || !config.difyApiKey) {{
+                    addMessage("错误: Dify配置不完整。请先完成配置。", false);
+                    return;
+                }}
+
+                try {{
+                    showLoading(true);
+
+                    // 获取用户画像
+                    const userProfile = await fetchUserProfile(config.userId);
+
+                    // 构建请求体
+                    const requestBody = {{
+                        inputs: {{}},
+                        query: message,
+                        response_mode: "streaming",
+                        conversation_id: conversationId,
+                        user: config.userId,
+                        user_profile: userProfile
+                    }};
+
+                    // 发送请求到Dify
+                    const response = await fetch(`${{config.difyApiUrl}}/chat-messages`, {{
+                        method: 'POST',
+                        headers: {{
+                            'Content-Type': 'application/json',
+                            'Authorization': `Bearer ${{config.difyApiKey}}`
+                        }},
+                        body: JSON.stringify(requestBody)
+                    }});
+
+                    if (!response.ok) {{
+                        throw new Error(`Dify API错误: ${{response.status}}`);
+                    }}
+
+                    const reader = response.body.getReader();
+                    const decoder = new TextDecoder();
+                    let botResponse = "";
+
+                    // 处理流式响应
+                    while (true) {{
+                        const {{done, value}} = await reader.read();
+                        if (done) break;
+
+                        const chunk = decoder.decode(value, {{stream: true}});
+                        const lines = chunk.split('\\n').filter(line => line.trim() !== '');
+
+                        for (const line of lines) {{
+                            if (line.startsWith('data:')) {{
+                                const data = JSON.parse(line.substring(5));
+
+                                if (data.event === 'message') {{
+                                    botResponse += data.answer || '';
+                                    // 更新消息显示
+                                    const botMessageDiv = document.querySelector('.bot-message:last-child');
+                                    if (botMessageDiv) {{
+                                        botMessageDiv.textContent = botResponse;
+                                    }} else {{
+                                        addMessage(botResponse, false);
+                                    }}
+                                }}
+
+                                if (data.conversation_id) {{
+                                    conversationId = data.conversation_id;
+                                }}
+                            }}
+                        }}
+                    }}
+
+                    if (!botResponse) {{
+                        addMessage("抱歉，我无法处理您的请求。", false);
+                    }}
+
+                }} catch (error) {{
+                    console.error("Error:", error);
+                    addMessage(`发生错误: ${{error.message}}`, false);
+                }} finally {{
+                    showLoading(false);
+                }}
+            }}
+
+            // 获取用户画像
+            async function fetchUserProfile(userId) {{
+                try {{
+                    const response = await fetch(`${{config.apiEndpoint}}?user_id=${{userId}}`, {{
+                        headers: {{
+                            'X-API-Key': 'dify-agent-secret-key-2024'
+                        }}
+                    }});
+
+                    if (!response.ok) {{
+                        throw new Error(`API错误: ${{response.status}}`);
+                    }}
+
+                    const data = await response.json();
+                    return data;
+                }} catch (error) {{
+                    console.error("获取用户画像失败:", error);
+                    return null;
+                }}
+            }}
+
+            // 发送消息
+            function sendMessage() {{
+                const message = userInput.value.trim();
+                if (!message) return;
+
+                addMessage(message, true);
+                userInput.value = '';
+
+                sendMessageToDify(message);
+            }}
+
+            // 事件监听
+            sendButton.addEventListener('click', sendMessage);
+            userInput.addEventListener('keypress', (e) => {{
+                if (e.key === 'Enter') sendMessage();
+            }});
+
+            // 初始化
+            document.addEventListener('DOMContentLoaded', () => {{
+                if (checkLogin()) {{
+                    userInput.focus();
+                    // 更新用户显示
+                    const userId = localStorage.getItem('user_id');
+                    if (userId) {{
+                        document.getElementById('current-user').textContent = userId;
+                    }}
+                }}
+            }});
+        </script>
     </body>
     </html>
     """)
