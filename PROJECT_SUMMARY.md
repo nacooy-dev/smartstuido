@@ -63,11 +63,22 @@
 - ✅ 自动化测试报告生成
 - ✅ 本地Docker构建测试脚本
 
-### 🔄 8. GitHub集成
+### 🎨 8. 图形化配置界面
+- ✅ 完整的HTML静态配置界面
+- ✅ 数据库配置页面
+- ✅ 统一身份认证配置页面
+- ✅ Dify对接配置页面
+- ✅ 文件管理功能
+- ✅ 自动生成配置文件
+- ✅ 响应式Bootstrap 5设计
+- ✅ 一键启动脚本
+
+### 🔄 9. GitHub集成
 - ✅ 代码已上传到 https://github.com/nacoo/smartstudio.git
 - ✅ GitHub Actions自动构建配置
 - ✅ Docker镜像自动打包
 - ✅ Release自动发布
+- ✅ 本地Docker镜像tar包生成
 
 ## 📊 测试结果
 
@@ -122,7 +133,30 @@
 
 ## 🚀 如何使用
 
-### 快速开始
+### 方法一：图形化配置界面（推荐）
+1. **下载项目**:
+   ```bash
+   git clone https://github.com/nacoo/smartstudio.git
+   cd smartstudio
+   ```
+
+2. **打开配置界面**:
+   ```bash
+   ./open-config.sh
+   ```
+
+3. **图形化配置**:
+   - 在浏览器中配置数据库连接
+   - 设置统一身份认证参数
+   - 配置Dify对接信息
+   - 点击"生成配置文件"下载配置
+
+4. **启动服务**:
+   ```bash
+   python3 main.py
+   ```
+
+### 方法二：传统配置方式
 1. **下载项目**:
    ```bash
    git clone https://github.com/nacoo/smartstudio.git
@@ -140,9 +174,10 @@
    ./quick-start.sh
    ```
 
-4. **访问服务**:
-   - API文档: http://localhost:8000/docs
-   - 健康检查: http://localhost:8000/health
+### 访问服务
+- **配置界面**: ./open-config.sh
+- **API文档**: http://localhost:8000/docs
+- **健康检查**: http://localhost:8000/health
 
 ### Dify集成
 1. 在Dify中创建HTTP工具，指向您的API服务
