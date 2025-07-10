@@ -10,13 +10,12 @@ on:
 
 env:
   IMAGE_NAME: intelligent-agent-system
-  REGISTRY: ghcr.io
 
 jobs:
   build:
     runs-on: ubuntu-latest
     permissions:
-      contents: read
+      contents: write
       packages: write
 
     steps:
@@ -26,47 +25,18 @@ jobs:
     - name: Set up Docker Buildx
       uses: docker/setup-buildx-action@v3
 
-    - name: Log in to Container Registry
-      uses: docker/login-action@v3
-      with:
-        registry: ${{ env.REGISTRY }}
-        username: ${{ github.actor }}
-        password: ${{ secrets.GITHUB_TOKEN }}
-
-    - name: Extract metadata
-      id: meta
-      uses: docker/metadata-action@v5
-      with:
-        images: ${{ env.REGISTRY }}/${{ github.repository_owner }}/${{ env.IMAGE_NAME }}
-        tags: |
-          type=ref,event=branch
-          type=ref,event=pr
-          type=semver,pattern={{version}}
-          type=semver,pattern={{major}}.{{minor}}
-          type=raw,value=latest,enable={{is_default_branch}}
-
     - name: Build Docker image
-      uses: docker/build-push-action@v5
-      with:
-        context: .
-        platforms: linux/amd64,linux/arm64
-        push: true
-        tags: ${{ steps.meta.outputs.tags }}
-        labels: ${{ steps.meta.outputs.labels }}
-        cache-from: type=gha
-        cache-to: type=gha,mode=max
+      run: |
+        docker build -t ${{ env.IMAGE_NAME }}:latest .
 
     - name: Create Docker image tar file
       run: |
-        # Pull the built image
-        docker pull ${{ env.REGISTRY }}/${{ github.repository_owner }}/${{ env.IMAGE_NAME }}:latest
-        
         # Save image as tar file
-        docker save ${{ env.REGISTRY }}/${{ github.repository_owner }}/${{ env.IMAGE_NAME }}:latest > intelligent-agent-system.tar
-        
+        docker save ${{ env.IMAGE_NAME }}:latest > intelligent-agent-system.tar
+
         # Compress the tar file
         gzip intelligent-agent-system.tar
-        
+
         # Create info file
         echo "# Intelligent Agent System Docker Image" > docker-image-info.txt
         echo "Built on: $(date)" >> docker-image-info.txt
@@ -75,8 +45,11 @@ jobs:
         echo "" >> docker-image-info.txt
         echo "## How to use:" >> docker-image-info.txt
         echo "1. Load the image: docker load < intelligent-agent-system.tar.gz" >> docker-image-info.txt
-        echo "2. Run the container: docker run -p 8000:8000 ${{ env.REGISTRY }}/${{ github.repository_owner }}/${{ env.IMAGE_NAME }}:latest" >> docker-image-info.txt
+        echo "2. Run the container: docker run -p 8000:8000 ${{ env.IMAGE_NAME }}:latest" >> docker-image-info.txt
         echo "3. Access API docs: http://localhost:8000/docs" >> docker-image-info.txt
+        echo "" >> docker-image-info.txt
+        echo "## Image size:" >> docker-image-info.txt
+        docker images ${{ env.IMAGE_NAME }}:latest --format "table {{.Repository}}\t{{.Tag}}\t{{.Size}}" >> docker-image-info.txt
 
     - name: Upload Docker image as artifact
       uses: actions/upload-artifact@v4
@@ -113,12 +86,9 @@ jobs:
              ```
           3. 运行容器：
              ```bash
-             docker run -p 8000:8000 ${{ env.REGISTRY }}/${{ github.repository_owner }}/${{ env.IMAGE_NAME }}:latest
+             docker run -p 8000:8000 ${{ env.IMAGE_NAME }}:latest
              ```
           4. 访问API文档：http://localhost:8000/docs
-
-          ### 配置说明
-          请参考项目文档进行详细配置。
 
           构建信息：
           - 提交: ${{ github.sha }}
