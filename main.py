@@ -97,7 +97,8 @@ class DatabaseManager:
                 return connection
         except Error as e:
             logger.error(f"数据库连接失败: {e}")
-            raise HTTPException(status_code=500, detail="数据库连接失败")
+            # 不直接抛出HTTPException，让上层处理
+            return None
         return None
     
     def close_connection(self, connection):
@@ -118,6 +119,9 @@ class UserProfileGenerator:
         connection = None
         try:
             connection = self.db_manager.get_connection()
+            if connection is None:
+                # 数据库连接失败，抛出异常让上层处理
+                raise Exception("数据库连接失败")
             cursor = connection.cursor(dictionary=True)
             
             # 获取用户基本信息
@@ -425,6 +429,235 @@ class UserProfileGenerator:
 
         return '；'.join(suggestions[:3]) if suggestions else ""
 
+# 演示数据（当数据库不可用时使用）
+DEMO_USER_DATA = {
+    "user_001": {
+        "basic_info": {
+            "real_name": "张三",
+            "gender": "男",
+            "birth_date": "2002-03-15",
+            "email": "zhangsan@example.com"
+        },
+        "student_info": {
+            "grade_level": "大二",
+            "major": "计算机科学与技术",
+            "class_name": "计科2022-1班"
+        },
+        "assessments": [
+            {
+                "subject": "Python编程",
+                "skill_level": "intermediate",
+                "assessment_score": 78.5,
+                "strengths": "逻辑思维清晰，代码结构良好",
+                "weaknesses": "算法优化能力需要提升"
+            },
+            {
+                "subject": "数据结构",
+                "skill_level": "beginner",
+                "assessment_score": 65.0,
+                "strengths": "基础概念掌握较好",
+                "weaknesses": "复杂数据结构理解不够深入"
+            }
+        ],
+        "learning_records": [
+            {
+                "course_name": "Python程序设计",
+                "completion_rate": 85.5,
+                "current_progress": "第8章：面向对象编程",
+                "performance_score": 78.5
+            },
+            {
+                "course_name": "数据结构与算法",
+                "completion_rate": 60.0,
+                "current_progress": "第5章：树结构",
+                "performance_score": 65.0
+            }
+        ],
+        "interests": [
+            {"interest_name": "Web开发", "interest_level": 4},
+            {"interest_name": "游戏开发", "interest_level": 3},
+            {"interest_name": "篮球", "interest_level": 4}
+        ],
+        "preferences": {
+            "learning_style": "visual",
+            "preferred_pace": "normal",
+            "interaction_style": "casual"
+        },
+        "personality": [
+            {
+                "trait_name": "学习动机",
+                "trait_value": "目标导向，希望通过编程技能找到好工作"
+            },
+            {
+                "trait_name": "性格特点",
+                "trait_value": "外向活泼，喜欢团队合作，但有时缺乏耐心"
+            }
+        ]
+    },
+    "user_002": {
+        "basic_info": {
+            "real_name": "李四",
+            "gender": "女",
+            "birth_date": "2001-08-22",
+            "email": "lisi@example.com"
+        },
+        "student_info": {
+            "grade_level": "大二",
+            "major": "计算机科学与技术",
+            "class_name": "计科2022-1班"
+        },
+        "assessments": [
+            {
+                "subject": "Java编程",
+                "skill_level": "advanced",
+                "assessment_score": 88.0,
+                "strengths": "代码规范性好，面向对象思维强",
+                "weaknesses": "对新技术框架接受较慢"
+            }
+        ],
+        "learning_records": [
+            {
+                "course_name": "Java程序设计",
+                "completion_rate": 95.0,
+                "current_progress": "第12章：多线程编程",
+                "performance_score": 88.0
+            }
+        ],
+        "interests": [
+            {"interest_name": "后端开发", "interest_level": 5},
+            {"interest_name": "阅读", "interest_level": 4}
+        ],
+        "preferences": {
+            "learning_style": "text",
+            "preferred_pace": "slow",
+            "interaction_style": "formal"
+        },
+        "personality": [
+            {
+                "trait_name": "学习动机",
+                "trait_value": "追求技术深度，希望成为技术专家"
+            },
+            {
+                "trait_name": "性格特点",
+                "trait_value": "内向细致，逻辑思维强，追求完美"
+            }
+        ]
+    },
+    "user_003": {
+        "basic_info": {
+            "real_name": "王五",
+            "gender": "男",
+            "birth_date": "2003-01-10",
+            "email": "wangwu@example.com"
+        },
+        "student_info": {
+            "grade_level": "大一",
+            "major": "计算机科学与技术",
+            "class_name": "计科2022-2班"
+        },
+        "assessments": [
+            {
+                "subject": "C语言编程",
+                "skill_level": "beginner",
+                "assessment_score": 72.0,
+                "strengths": "学习态度积极，基础扎实",
+                "weaknesses": "编程经验不足，调试能力需要提升"
+            }
+        ],
+        "learning_records": [
+            {
+                "course_name": "C语言程序设计",
+                "completion_rate": 70.0,
+                "current_progress": "第6章：函数",
+                "performance_score": 72.0
+            }
+        ],
+        "interests": [
+            {"interest_name": "人工智能", "interest_level": 5},
+            {"interest_name": "足球", "interest_level": 3}
+        ],
+        "preferences": {
+            "learning_style": "hands-on",
+            "preferred_pace": "fast",
+            "interaction_style": "casual"
+        },
+        "personality": [
+            {
+                "trait_name": "学习动机",
+                "trait_value": "对AI技术充满好奇，希望参与前沿技术开发"
+            },
+            {
+                "trait_name": "性格特点",
+                "trait_value": "好奇心强，学习能力快，但有时缺乏持续性"
+            }
+        ]
+    }
+}
+
+def get_demo_user_profile(user_id: str):
+    """获取演示用户画像数据"""
+    if user_id not in DEMO_USER_DATA:
+        return {"error": f"演示数据中未找到用户: {user_id}"}
+
+    user_data = DEMO_USER_DATA[user_id]
+
+    # 生成用户画像描述
+    basic_info = user_data["basic_info"]
+    student_info = user_data["student_info"]
+    assessments = user_data["assessments"]
+    learning_records = user_data["learning_records"]
+    interests = user_data["interests"]
+    preferences = user_data["preferences"]
+    personality = user_data["personality"]
+
+    # 构建描述文本
+    description_parts = []
+
+    # 基本信息
+    description_parts.append(f"学生姓名：{basic_info['real_name']}，{basic_info['gender']}，{student_info['grade_level']}学生")
+    description_parts.append(f"专业：{student_info['major']}，班级：{student_info['class_name']}")
+
+    # 学习评估
+    if assessments:
+        assessment_text = "学习评估："
+        for assessment in assessments:
+            assessment_text += f"{assessment['subject']}({assessment['skill_level']}水平，{assessment['assessment_score']}分)；"
+        description_parts.append(assessment_text.rstrip('；'))
+
+    # 学习记录
+    if learning_records:
+        record_text = "学习进度："
+        for record in learning_records:
+            record_text += f"{record['course_name']}完成{record['completion_rate']}%，当前{record['current_progress']}；"
+        description_parts.append(record_text.rstrip('；'))
+
+    # 兴趣爱好
+    if interests:
+        interest_text = "兴趣爱好："
+        for interest in interests:
+            interest_text += f"{interest['interest_name']}(兴趣度{interest['interest_level']})、"
+        description_parts.append(interest_text.rstrip('、'))
+
+    # 学习偏好
+    if preferences:
+        pref_text = f"学习偏好：{preferences['learning_style']}学习风格，{preferences['preferred_pace']}节奏，{preferences['interaction_style']}交互方式"
+        description_parts.append(pref_text)
+
+    # 个性特征
+    if personality:
+        personality_text = "个性特征："
+        for trait in personality:
+            personality_text += f"{trait['trait_name']}：{trait['trait_value']}；"
+        description_parts.append(personality_text.rstrip('；'))
+
+    user_profile_description = "\\n".join(description_parts)
+
+    return {
+        "user_profile_description": user_profile_description,
+        "raw_data": user_data,
+        "data_source": "demo"
+    }
+
 # 创建用户画像生成器实例
 profile_generator = UserProfileGenerator(db_manager)
 
@@ -573,6 +806,25 @@ async def get_user_profile(
         raise
     except Exception as e:
         logger.error(f"查询用户画像时发生错误: {str(e)}")
+        # 尝试使用演示数据作为回退
+        logger.info(f"尝试使用演示数据为用户 {user_id} 提供画像")
+        try:
+            demo_profile = get_demo_user_profile(user_id)
+            if "error" not in demo_profile:
+                response_data = {
+                    "user_id": user_id,
+                    "user_profile_description": demo_profile["user_profile_description"],
+                    "timestamp": datetime.now().isoformat(),
+                    "status": "success",
+                    "data_source": "demo"
+                }
+                if include_raw_data:
+                    response_data["raw_data"] = demo_profile["raw_data"]
+                logger.info(f"使用演示数据成功返回用户画像: {user_id}")
+                return response_data
+        except Exception as demo_error:
+            logger.error(f"演示数据回退也失败: {demo_error}")
+
         raise HTTPException(
             status_code=500,
             detail=f"查询用户画像失败: {str(e)}"
@@ -1064,19 +1316,49 @@ async def get_current_user():
     }
 
 @app.post("/auth/login")
-async def login(username: str, password: str):
-    """用户登录（演示版本）"""
-    # 在实际环境中，这里应该验证用户凭据
-    if username and password:
-        return {
-            "success": True,
+async def login(username: str = Form(...), password: str = Form(...)):
+    """学生登录（模拟统一身份认证）"""
+
+    # 模拟的学生账号数据库（在实际环境中应该对接真实的统一身份认证系统）
+    STUDENT_ACCOUNTS = {
+        "20220101": {
+            "password": "123456",
             "user_id": "user_001",
-            "username": username,
-            "token": "demo-jwt-token",
-            "message": "登录成功"
+            "real_name": "张三",
+            "student_id": "20220101",
+            "class": "计科2022-1班"
+        },
+        "20220102": {
+            "password": "123456",
+            "user_id": "user_002",
+            "real_name": "李四",
+            "student_id": "20220102",
+            "class": "计科2022-1班"
+        },
+        "20220103": {
+            "password": "123456",
+            "user_id": "user_003",
+            "real_name": "王五",
+            "student_id": "20220103",
+            "class": "计科2022-2班"
         }
-    else:
-        raise HTTPException(status_code=401, detail="用户名或密码错误")
+    }
+
+    # 验证学生凭据
+    if username in STUDENT_ACCOUNTS:
+        student = STUDENT_ACCOUNTS[username]
+        if password == student["password"]:
+            return {
+                "success": True,
+                "user_id": student["user_id"],
+                "student_id": student["student_id"],
+                "real_name": student["real_name"],
+                "class": student["class"],
+                "token": f"student-token-{student['user_id']}",
+                "message": "登录成功"
+            }
+
+    raise HTTPException(status_code=401, detail="学号或密码错误")
 
 @app.get("/login", response_class=HTMLResponse)
 async def login_page():
@@ -1115,20 +1397,23 @@ async def login_page():
 
             <form id="loginForm">
                 <div class="mb-3">
-                    <label for="username" class="form-label">用户名</label>
-                    <input type="text" class="form-control" id="username" value="demo_user" required>
+                    <label for="username" class="form-label">学号</label>
+                    <input type="text" class="form-control" id="username" placeholder="请输入学号" required>
                 </div>
 
                 <div class="mb-3">
                     <label for="password" class="form-label">密码</label>
-                    <input type="password" class="form-control" id="password" value="demo_pass" required>
+                    <input type="password" class="form-control" id="password" placeholder="请输入密码" required>
                 </div>
 
                 <button type="submit" class="btn btn-primary w-100">登录</button>
             </form>
 
             <div class="text-center mt-3">
-                <small class="text-muted">演示账号: demo_user / demo_pass</small>
+                <small class="text-muted">
+                    演示学号: 20220101, 20220102, 20220103<br>
+                    统一密码: 123456
+                </small>
             </div>
         </div>
 
@@ -1152,9 +1437,12 @@ async def login_page():
                         const data = await response.json();
                         localStorage.setItem('user_token', data.token);
                         localStorage.setItem('user_id', data.user_id);
+                        localStorage.setItem('student_id', data.student_id);
+                        localStorage.setItem('real_name', data.real_name);
+                        localStorage.setItem('class', data.class);
                         window.location.href = '/chat';
                     } else {
-                        alert('登录失败，请检查用户名和密码');
+                        alert('登录失败，请检查学号和密码');
                     }
                 } catch (error) {
                     alert('登录过程中发生错误');
@@ -1320,7 +1608,7 @@ async def chat_interface(request: Request):
 
         <div class="chat-container">
             <div class="user-info">
-                <span>当前用户: <strong id="current-user">{user_id}</strong></span>
+                <span>当前学生: <strong id="current-user">未登录</strong> | 学号: <strong id="student-id">-</strong></span>
             </div>
 
             <div class="messages" id="messages">
@@ -1510,9 +1798,15 @@ async def chat_interface(request: Request):
             document.addEventListener('DOMContentLoaded', () => {{
                 if (checkLogin()) {{
                     userInput.focus();
-                    // 更新用户显示
+                    // 更新学生信息显示
+                    const realName = localStorage.getItem('real_name');
+                    const studentId = localStorage.getItem('student_id');
                     const userId = localStorage.getItem('user_id');
-                    if (userId) {{
+
+                    if (realName && studentId) {{
+                        document.getElementById('current-user').textContent = realName;
+                        document.getElementById('student-id').textContent = studentId;
+                    }} else if (userId) {{
                         document.getElementById('current-user').textContent = userId;
                     }}
                 }}

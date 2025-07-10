@@ -1,4 +1,4 @@
-# 📚 学生学情分析工具 v1.2.0 部署指南
+# 📚 学生学情分析工具 v1.2.1 部署指南
 
 ## 🎯 系统概述
 
@@ -9,7 +9,7 @@
 
 ## 🔐 安全特性
 
-### ✅ v1.2.0 安全改进
+### ✅ v1.2.1 安全改进
 - 学生界面完全隔离，无法访问管理功能
 - 管理后台需要身份认证保护
 - 管理员账号: `admin` / `NacooLab@2024`
@@ -21,13 +21,13 @@
 
 ```bash
 # 1. 加载镜像
-docker load -i student-analysis-tool-v1.2.0.tar
+docker load -i student-analysis-tool-v1.2.1-final.tar
 
 # 2. 启动容器
 docker run -d \
   --name student-analysis-tool \
   -p 8000:8000 \
-  intelligent-agent-system:v1.2.0
+  intelligent-agent-system:v1.2.1
 
 # 3. 访问系统
 # 学生界面: http://localhost:8000
@@ -42,13 +42,13 @@ git clone https://github.com/nacoo/smartstudio.git
 cd smartstudio
 
 # 2. 构建镜像
-docker build -t intelligent-agent-system:v1.2.0 .
+docker build -t intelligent-agent-system:v1.2.1 .
 
 # 3. 启动容器
 docker run -d \
   --name student-analysis-tool \
   -p 8000:8000 \
-  intelligent-agent-system:v1.2.0
+  intelligent-agent-system:v1.2.1
 ```
 
 ## 🚀 系统配置
@@ -77,7 +77,7 @@ docker run -d \
 
 1. **访问主页**: http://localhost:8000
 2. **点击"开始使用"**: 进入登录页面
-3. **学生登录**: 使用演示账号 `demo_user` / `demo_pass`
+3. **学生登录**: 使用演示学号 `20220101`, `20220102`, `20220103` / 密码 `123456`
 4. **智能体对话**: 获得个性化学习分析和建议
 
 ## 🔧 管理员功能
@@ -175,14 +175,14 @@ docker exec -it student-analysis-tool bash
 
 ## 📝 版本信息
 
-- **版本**: v1.2.0
+- **版本**: v1.2.1
 - **发布日期**: 2024-07-10
 - **开发团队**: NacooLab
 - **技术支持**: 智能体个性化学习系统
 
 ## 🔄 升级说明
 
-从v1.1.x升级到v1.2.0:
+从v1.1.x升级到v1.2.1:
 
 1. **停止旧容器**
    ```bash
@@ -192,7 +192,7 @@ docker exec -it student-analysis-tool bash
 
 2. **加载新镜像**
    ```bash
-   docker load -i student-analysis-tool-v1.2.0.tar
+   docker load -i student-analysis-tool-v1.2.1-final.tar
    ```
 
 3. **启动新容器**
@@ -200,7 +200,7 @@ docker exec -it student-analysis-tool bash
    docker run -d \
      --name student-analysis-tool \
      -p 8000:8000 \
-     intelligent-agent-system:v1.2.0
+     intelligent-agent-system:v1.2.1
    ```
 
 4. **重新配置系统**
