@@ -432,46 +432,73 @@ profile_generator = UserProfileGenerator(db_manager)
 
 @app.get("/", response_class=HTMLResponse)
 async def root():
-    """根路径重定向到配置界面"""
+    """学生学情分析工具 - 主页面重定向到登录"""
     return HTMLResponse(content="""
     <html>
     <head>
-        <title>智能体个性化学习系统</title>
+        <title>学生学情分析工具</title>
         <meta charset="UTF-8">
+        <meta name="viewport" content="width=device-width, initial-scale=1.0">
         <style>
-            body { font-family: Arial, sans-serif; text-align: center; padding: 50px; }
-            .container { max-width: 600px; margin: 0 auto; }
-            .btn { display: inline-block; padding: 12px 24px; margin: 10px;
-                   background: #007bff; color: white; text-decoration: none;
-                   border-radius: 5px; }
-            .btn:hover { background: #0056b3; }
+            body {
+                font-family: Arial, sans-serif;
+                background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+                min-height: 100vh;
+                display: flex;
+                align-items: center;
+                justify-content: center;
+                margin: 0;
+            }
+            .welcome-card {
+                background: white;
+                border-radius: 15px;
+                padding: 40px;
+                box-shadow: 0 10px 30px rgba(0,0,0,0.2);
+                max-width: 500px;
+                width: 100%;
+                text-align: center;
+            }
+            .btn {
+                display: inline-block;
+                padding: 15px 30px;
+                margin: 10px;
+                background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+                color: white;
+                text-decoration: none;
+                border-radius: 25px;
+                font-size: 16px;
+                transition: all 0.3s;
+            }
+            .btn:hover {
+                transform: translateY(-2px);
+                box-shadow: 0 5px 15px rgba(0,0,0,0.2);
+            }
+            .admin-link {
+                margin-top: 30px;
+                padding-top: 20px;
+                border-top: 1px solid #eee;
+            }
+            .admin-link a {
+                color: #666;
+                text-decoration: none;
+                font-size: 14px;
+            }
+            .admin-link a:hover {
+                color: #333;
+            }
         </style>
     </head>
     <body>
-        <div class="container">
-            <h1>🤖 智能体个性化学习系统</h1>
-            <p>欢迎使用智能体个性化学习系统！</p>
+        <div class="welcome-card">
+            <h1>📚 学生学情分析工具</h1>
+            <p style="color: #666; margin-bottom: 30px;">
+                基于个人学习情况提供智能化分析和指导建议
+            </p>
 
-            <div>
-                <a href="/login" class="btn">🔑 用户登录</a>
-                <a href="/chat" class="btn">🤖 智能体对话</a>
-                <a href="/config" class="btn">📱 配置界面</a>
-                <a href="/docs" class="btn">📚 API文档</a>
-                <a href="/health" class="btn">🔍 健康检查</a>
-            </div>
+            <a href="/login" class="btn">🚀 开始使用</a>
 
-            <div style="margin-top: 30px;">
-                <h3>🚀 快速开始</h3>
-                <ol style="text-align: left; max-width: 400px; margin: 0 auto;">
-                    <li>点击"配置界面"进行系统配置</li>
-                    <li>配置数据库连接和身份认证</li>
-                    <li>设置Dify对接参数</li>
-                    <li>开始使用个性化学习服务</li>
-                </ol>
-            </div>
-
-            <div style="margin-top: 30px; color: #666;">
-                <p>版本: v1.1.1 | <a href="https://github.com/nacoo/smartstudio">GitHub</a></p>
+            <div style="margin-top: 20px; color: #999; font-size: 12px;">
+                版本 v1.2.0 | NacooLab
             </div>
         </div>
     </body>
@@ -749,6 +776,279 @@ async def config_interface():
 
 
 
+@app.get("/admin", response_class=HTMLResponse)
+async def admin_dashboard(request: Request):
+    """系统管理后台 - 需要身份认证"""
+    # 检查管理员认证
+    admin_token = request.cookies.get("admin_token")
+    if not admin_token or admin_token != "admin-authenticated-2024":
+        # 重定向到管理员登录页面
+        return HTMLResponse(content="""
+        <html>
+        <head>
+            <title>管理员登录</title>
+            <meta charset="UTF-8">
+            <meta name="viewport" content="width=device-width, initial-scale=1.0">
+            <style>
+                body {
+                    font-family: Arial, sans-serif;
+                    background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+                    min-height: 100vh;
+                    display: flex;
+                    align-items: center;
+                    justify-content: center;
+                    margin: 0;
+                }
+                .login-card {
+                    background: white;
+                    border-radius: 15px;
+                    padding: 40px;
+                    box-shadow: 0 10px 30px rgba(0,0,0,0.2);
+                    max-width: 400px;
+                    width: 100%;
+                }
+                .form-group {
+                    margin-bottom: 20px;
+                }
+                .form-group label {
+                    display: block;
+                    margin-bottom: 5px;
+                    font-weight: bold;
+                }
+                .form-group input {
+                    width: 100%;
+                    padding: 12px;
+                    border: 1px solid #ddd;
+                    border-radius: 5px;
+                    box-sizing: border-box;
+                }
+                .btn {
+                    width: 100%;
+                    padding: 12px;
+                    background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+                    color: white;
+                    border: none;
+                    border-radius: 5px;
+                    cursor: pointer;
+                    font-size: 16px;
+                }
+                .btn:hover {
+                    opacity: 0.9;
+                }
+                .error {
+                    color: red;
+                    margin-top: 10px;
+                    display: none;
+                }
+                .back-link {
+                    text-align: center;
+                    margin-top: 20px;
+                }
+                .back-link a {
+                    color: #666;
+                    text-decoration: none;
+                    font-size: 14px;
+                }
+            </style>
+        </head>
+        <body>
+            <div class="login-card">
+                <div style="text-align: center; margin-bottom: 30px;">
+                    <h2>🔐 管理员登录</h2>
+                    <p style="color: #666;">系统管理后台访问</p>
+                </div>
+
+                <form id="adminLoginForm">
+                    <div class="form-group">
+                        <label for="admin_username">管理员账号</label>
+                        <input type="text" id="admin_username" name="admin_username" required>
+                    </div>
+
+                    <div class="form-group">
+                        <label for="admin_password">管理员密码</label>
+                        <input type="password" id="admin_password" name="admin_password" required>
+                    </div>
+
+                    <button type="submit" class="btn">登录管理后台</button>
+
+                    <div class="error" id="error-message"></div>
+                </form>
+
+                <div class="back-link">
+                    <a href="/">← 返回主页</a>
+                </div>
+            </div>
+
+            <script>
+                document.getElementById('adminLoginForm').addEventListener('submit', async (e) => {
+                    e.preventDefault();
+
+                    const username = document.getElementById('admin_username').value;
+                    const password = document.getElementById('admin_password').value;
+                    const errorDiv = document.getElementById('error-message');
+
+                    try {
+                        const response = await fetch('/admin/login', {
+                            method: 'POST',
+                            headers: {
+                                'Content-Type': 'application/x-www-form-urlencoded',
+                            },
+                            body: `username=${encodeURIComponent(username)}&password=${encodeURIComponent(password)}`
+                        });
+
+                        if (response.ok) {
+                            const data = await response.json();
+                            if (data.success) {
+                                // 设置认证cookie
+                                document.cookie = `admin_token=${data.token}; path=/; max-age=3600`;
+                                window.location.reload();
+                            } else {
+                                errorDiv.textContent = data.message || '登录失败';
+                                errorDiv.style.display = 'block';
+                            }
+                        } else {
+                            errorDiv.textContent = '登录失败，请检查账号密码';
+                            errorDiv.style.display = 'block';
+                        }
+                    } catch (error) {
+                        errorDiv.textContent = '登录过程中发生错误';
+                        errorDiv.style.display = 'block';
+                    }
+                });
+            </script>
+        </body>
+        </html>
+        """)
+
+    # 已认证，显示管理后台
+    return HTMLResponse(content="""
+    <html>
+    <head>
+        <title>系统管理后台</title>
+        <meta charset="UTF-8">
+        <meta name="viewport" content="width=device-width, initial-scale=1.0">
+        <style>
+            body {
+                font-family: Arial, sans-serif;
+                background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+                min-height: 100vh;
+                display: flex;
+                align-items: center;
+                justify-content: center;
+                margin: 0;
+            }
+            .admin-card {
+                background: white;
+                border-radius: 15px;
+                padding: 40px;
+                box-shadow: 0 10px 30px rgba(0,0,0,0.2);
+                max-width: 600px;
+                width: 100%;
+                text-align: center;
+            }
+            .btn {
+                display: inline-block;
+                padding: 15px 25px;
+                margin: 10px;
+                background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+                color: white;
+                text-decoration: none;
+                border-radius: 10px;
+                font-size: 14px;
+                transition: all 0.3s;
+                min-width: 150px;
+            }
+            .btn:hover {
+                transform: translateY(-2px);
+                box-shadow: 0 5px 15px rgba(0,0,0,0.2);
+            }
+            .btn-grid {
+                display: grid;
+                grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+                gap: 15px;
+                margin: 30px 0;
+            }
+            .back-link {
+                margin-top: 30px;
+                padding-top: 20px;
+                border-top: 1px solid #eee;
+            }
+            .back-link a {
+                color: #666;
+                text-decoration: none;
+                font-size: 14px;
+            }
+            .back-link a:hover {
+                color: #333;
+            }
+        </style>
+    </head>
+    <body>
+        <div class="admin-card">
+            <h1>🔧 系统管理后台</h1>
+            <p style="color: #666; margin-bottom: 30px;">
+                智能体个性化学习系统管理控制台
+            </p>
+
+            <div class="btn-grid">
+                <a href="/config" class="btn">📱 配置界面</a>
+                <a href="/docs" class="btn">📚 API文档</a>
+                <a href="/health" class="btn">🔍 健康检查</a>
+                <a href="/get_user_profile?user_id=user001" class="btn">👤 测试API</a>
+                <button onclick="adminLogout()" class="btn" style="background: #dc3545;">🚪 安全登出</button>
+            </div>
+
+            <div class="back-link">
+                <a href="/">← 返回学生工具</a>
+            </div>
+
+            <script>
+                async function adminLogout() {
+                    try {
+                        const response = await fetch('/admin/logout', {
+                            method: 'POST'
+                        });
+                        if (response.ok) {
+                            document.cookie = 'admin_token=; path=/; expires=Thu, 01 Jan 1970 00:00:01 GMT;';
+                            window.location.href = '/';
+                        }
+                    } catch (error) {
+                        alert('登出失败');
+                    }
+                }
+            </script>
+
+            <div style="margin-top: 20px; color: #999; font-size: 12px;">
+                系统管理 v1.2.0 | NacooLab
+            </div>
+        </div>
+    </body>
+    </html>
+    """)
+
+@app.post("/admin/login")
+async def admin_login(username: str = Form(...), password: str = Form(...)):
+    """管理员登录验证"""
+    # 管理员凭据验证（在实际环境中应该使用更安全的方式）
+    ADMIN_USERNAME = "admin"
+    ADMIN_PASSWORD = "NacooLab@2024"
+
+    if username == ADMIN_USERNAME and password == ADMIN_PASSWORD:
+        return {
+            "success": True,
+            "token": "admin-authenticated-2024",
+            "message": "管理员登录成功"
+        }
+    else:
+        raise HTTPException(status_code=401, detail="管理员账号或密码错误")
+
+@app.post("/admin/logout")
+async def admin_logout():
+    """管理员登出"""
+    response = JSONResponse({"success": True, "message": "已安全登出"})
+    response.delete_cookie("admin_token")
+    return response
+
 # ==================== 身份认证相关路由 ====================
 
 @app.get("/auth/user")
@@ -780,11 +1080,11 @@ async def login(username: str, password: str):
 
 @app.get("/login", response_class=HTMLResponse)
 async def login_page():
-    """登录页面"""
+    """学生登录页面"""
     return HTMLResponse(content="""
     <html>
     <head>
-        <title>用户登录 - 智能体个性化学习系统</title>
+        <title>学生登录 - 学生学情分析工具</title>
         <meta charset="UTF-8">
         <meta name="viewport" content="width=device-width, initial-scale=1.0">
         <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.1.3/dist/css/bootstrap.min.css" rel="stylesheet">
@@ -809,8 +1109,8 @@ async def login_page():
     <body>
         <div class="login-card">
             <div class="text-center mb-4">
-                <h2>🤖 智能体学习系统</h2>
-                <p class="text-muted">请登录以开始个性化学习</p>
+                <h2>📚 学生学情分析工具</h2>
+                <p class="text-muted">请登录以获取个性化学习分析</p>
             </div>
 
             <form id="loginForm">
@@ -889,7 +1189,7 @@ async def chat_interface(request: Request):
     return HTMLResponse(content=f"""
     <html>
     <head>
-        <title>智能体对话 - 智能体个性化学习系统</title>
+        <title>学情分析对话 - 学生学情分析工具</title>
         <meta charset="UTF-8">
         <meta name="viewport" content="width=device-width, initial-scale=1.0">
         <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.1.3/dist/css/bootstrap.min.css" rel="stylesheet">
@@ -1014,8 +1314,8 @@ async def chat_interface(request: Request):
     </head>
     <body>
         <div class="header">
-            <h2>🤖 智能体个性化学习系统</h2>
-            <p>基于您的学习情况提供个性化指导</p>
+            <h2>📚 学生学情分析工具</h2>
+            <p>基于您的学习情况提供个性化分析和指导</p>
         </div>
 
         <div class="chat-container">
@@ -1025,7 +1325,7 @@ async def chat_interface(request: Request):
 
             <div class="messages" id="messages">
                 <div class="message bot-message">
-                    您好！我是您的个性化学习助手。请问有什么可以帮助您的？
+                    您好！我是您的学情分析助手。我会根据您的学习情况提供个性化的分析和建议。请问有什么可以帮助您的？
                 </div>
             </div>
 
