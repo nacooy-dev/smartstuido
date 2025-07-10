@@ -8,12 +8,16 @@ import logging
 from typing import Optional, Dict, Any
 from datetime import datetime
 
-from fastapi import FastAPI, HTTPException, Security, Depends
+from fastapi import FastAPI, HTTPException, Security, Depends, Request, Form, UploadFile, File
 from fastapi.security import APIKeyHeader
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import HTMLResponse, JSONResponse
+from fastapi.staticfiles import StaticFiles
+from fastapi.templating import Jinja2Templates
 import mysql.connector
 from mysql.connector import Error
 import json
+import shutil
 
 # 导入身份认证模块
 from auth_integration import get_current_user, get_optional_user, require_roles
@@ -49,6 +53,16 @@ app.add_middleware(
     allow_methods=["*"],
     allow_headers=["*"],
 )
+
+# 创建必要的目录
+os.makedirs("static", exist_ok=True)
+os.makedirs("templates", exist_ok=True)
+os.makedirs("public", exist_ok=True)
+
+# 静态文件和模板配置
+app.mount("/static", StaticFiles(directory="static"), name="static")
+app.mount("/public", StaticFiles(directory="public"), name="public")
+templates = Jinja2Templates(directory="templates")
 
 # API密钥验证
 api_key_header = APIKeyHeader(name="X-API-Key", auto_error=True)
@@ -676,6 +690,73 @@ async def get_user_info(current_user: dict = Depends(get_current_user)):
         "token_type": current_user.get('token_type'),
         "timestamp": datetime.now().isoformat()
     }
+
+# ==================== 配置界面路由 ====================
+
+@app.get("/config", response_class=HTMLResponse)
+async def config_interface():
+    """配置界面"""
+    # 读取静态HTML文件内容
+    try:
+        with open("config.html", "r", encoding="utf-8") as f:
+            html_content = f.read()
+        return HTMLResponse(content=html_content)
+    except FileNotFoundError:
+        return HTMLResponse(content="""
+        <html>
+        <head><title>配置界面</title></head>
+        <body>
+        <h1>配置界面文件未找到</h1>
+        <p>请确保 config.html 文件存在于项目根目录</p>
+        </body>
+        </html>
+        """, status_code=404)
+
+@app.get("/", response_class=HTMLResponse)
+async def root():
+    """根路径重定向到配置界面"""
+    return HTMLResponse(content="""
+    <html>
+    <head>
+        <title>智能体个性化学习系统</title>
+        <meta charset="UTF-8">
+        <style>
+            body { font-family: Arial, sans-serif; text-align: center; padding: 50px; }
+            .container { max-width: 600px; margin: 0 auto; }
+            .btn { display: inline-block; padding: 12px 24px; margin: 10px;
+                   background: #007bff; color: white; text-decoration: none;
+                   border-radius: 5px; }
+            .btn:hover { background: #0056b3; }
+        </style>
+    </head>
+    <body>
+        <div class="container">
+            <h1>🤖 智能体个性化学习系统</h1>
+            <p>欢迎使用智能体个性化学习系统！</p>
+
+            <div>
+                <a href="/config" class="btn">📱 配置界面</a>
+                <a href="/docs" class="btn">📚 API文档</a>
+                <a href="/health" class="btn">🔍 健康检查</a>
+            </div>
+
+            <div style="margin-top: 30px;">
+                <h3>🚀 快速开始</h3>
+                <ol style="text-align: left; max-width: 400px; margin: 0 auto;">
+                    <li>点击"配置界面"进行系统配置</li>
+                    <li>配置数据库连接和身份认证</li>
+                    <li>设置Dify对接参数</li>
+                    <li>开始使用个性化学习服务</li>
+                </ol>
+            </div>
+
+            <div style="margin-top: 30px; color: #666;">
+                <p>版本: v1.0.0 | <a href="https://github.com/nacoo/smartstudio">GitHub</a></p>
+            </div>
+        </div>
+    </body>
+    </html>
+    """)
 
 if __name__ == "__main__":
     import uvicorn

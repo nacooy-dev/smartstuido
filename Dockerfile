@@ -51,7 +51,7 @@ COPY --from=builder --chown=app:app /root/.local /home/app/.local
 COPY --chown=app:app . .
 
 # 创建必要目录
-RUN mkdir -p logs && chown -R app:app logs
+RUN mkdir -p logs static templates public uploads && chown -R app:app logs static templates public uploads
 
 # 设置PATH环境变量
 ENV PATH=/home/app/.local/bin:$PATH
