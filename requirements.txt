@@ -9,6 +9,8 @@ mysql-connector-python==8.2.0
 
 # 安全和认证
 python-multipart==0.0.6
+PyJWT==2.8.0
+requests==2.31.0
 
 # 日志和监控
 python-json-logger==2.0.7
@@ -27,3 +29,7 @@ numpy==1.25.2
 
 # 时间处理
 python-dateutil==2.8.2
+
+# Web界面依赖
+jinja2==3.1.2
+aiofiles==23.2.1

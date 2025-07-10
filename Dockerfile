@@ -44,14 +44,17 @@ RUN useradd --create-home --shell /bin/bash app
 # 设置工作目录
 WORKDIR /app
 
-# 从构建阶段复制Python包
-COPY --from=builder /root/.local /root/.local
+# 从构建阶段复制Python包到app用户目录
+COPY --from=builder --chown=app:app /root/.local /home/app/.local
 
 # 复制应用代码
 COPY --chown=app:app . .
 
 # 创建必要目录
 RUN mkdir -p logs && chown -R app:app logs
+
+# 设置PATH环境变量
+ENV PATH=/home/app/.local/bin:$PATH
 
 # 切换到非root用户
 USER app
