@@ -43,6 +43,13 @@ jobs:
 
         # Test health endpoint
         curl -f http://localhost:8000/health || exit 1
+
+        # Test config interface
+        curl -f http://localhost:8000/config || exit 1
+
+        # Test root page
+        curl -f http://localhost:8000/ || exit 1
+
         echo "✅ Docker image test passed"
 
         # Stop and remove test container
@@ -88,6 +95,7 @@ jobs:
         echo "   \`\`\`" >> docker-image-info.txt
         echo "" >> docker-image-info.txt
         echo "4. 访问服务:" >> docker-image-info.txt
+        echo "   - 配置界面: http://localhost:8000/config" >> docker-image-info.txt
         echo "   - API文档: http://localhost:8000/docs" >> docker-image-info.txt
         echo "   - 健康检查: http://localhost:8000/health" >> docker-image-info.txt
         echo "" >> docker-image-info.txt
@@ -119,6 +127,7 @@ jobs:
           ## 🎉 智能体个性化学习系统 Docker 镜像
 
           ### ✨ 功能特点
+          - 🎨 **图形化配置界面** - 直观的Web配置界面，无需手动编辑配置文件
           - 🔐 **统一身份认证集成** - 支持JWT、OAuth2、SAML、LDAP等多种认证方式
           - 👤 **多维度用户画像** - 7个维度的用户信息，生成精准的个性化描述
           - 🤖 **Dify智能体集成** - 无缝集成Dify平台，隐藏的身份上下文
@@ -144,6 +153,7 @@ jobs:
           ```
 
           #### 3. 访问服务
+          - 🎨 **配置界面**: http://localhost:8000/config
           - 🌐 **API文档**: http://localhost:8000/docs
           - 💚 **健康检查**: http://localhost:8000/health
           - 📊 **演示API**: 使用内置的演示数据进行测试
