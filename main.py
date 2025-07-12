@@ -11,30 +11,31 @@ from datetime import datetime
 from fastapi import FastAPI, HTTPException, Security, Depends, Request, Form, UploadFile, File
 from fastapi.security import APIKeyHeader
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import HTMLResponse, JSONResponse
+from fastapi.responses import HTMLResponse, JSONResponse, RedirectResponse, Response
 from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
 import mysql.connector
-from mysql.connector import Error
+from mysql.connector import pooling, Error
 import json
 import shutil
+from dotenv import load_dotenv, set_key
+from starlette.exceptions import HTTPException as StarletteHTTPException
+from itsdangerous import URLSafeTimedSerializer, SignatureExpired, BadTimeSignature
 
 # 导入身份认证模块
 from auth_integration import get_current_user, get_optional_user, require_roles
+
+# 在所有代码之前加载.env文件
+load_dotenv()
 
 # 配置日志
 logging.basicConfig(level=logging.INFO)
 logger = logging.getLogger(__name__)
 
-# 环境变量配置
-DB_HOST = os.getenv("DB_HOST", "localhost")
-DB_PORT = os.getenv("DB_PORT", "3306")
-DB_NAME = os.getenv("DB_NAME", "intelligent_agent_db")
-DB_USER = os.getenv("DB_USER", "root")
-DB_PASSWORD = os.getenv("DB_PASSWORD", "password")
-
-# API安全配置
-API_KEY = os.getenv("API_KEY", "dify-agent-secret-key-2024")
+def get_serializer():
+    """Dependency to get the URLSafeTimedSerializer instance with the current secret key."""
+    secret_key = os.getenv("SESSION_SECRET_KEY", "please_change_this_secret_key")
+    return URLSafeTimedSerializer(secret_key)
 
 # FastAPI应用实例
 app = FastAPI(
@@ -69,7 +70,8 @@ api_key_header = APIKeyHeader(name="X-API-Key", auto_error=True)
 
 def verify_api_key(api_key: str = Security(api_key_header)):
     """验证API密钥"""
-    if api_key != API_KEY:
+    expected_api_key = os.getenv("API_KEY", "dify-agent-secret-key-2024")
+    if api_key != expected_api_key:
         raise HTTPException(
             status_code=403,
             detail="Invalid API key"
@@ -78,47 +80,62 @@ def verify_api_key(api_key: str = Security(api_key_header)):
 
 # 数据库连接管理
 class DatabaseManager:
-    def __init__(self):
-        self.connection_config = {
-            'host': DB_HOST,
-            'port': int(DB_PORT),
-            'database': DB_NAME,
-            'user': DB_USER,
-            'password': DB_PASSWORD,
-            'charset': 'utf8mb4',
-            'autocommit': True
-        }
-    
-    def get_connection(self):
-        """获取数据库连接"""
-        try:
-            connection = mysql.connector.connect(**self.connection_config)
-            if connection.is_connected():
-                return connection
-        except Error as e:
-            logger.error(f"数据库连接失败: {e}")
-            raise HTTPException(status_code=500, detail="数据库连接失败")
-        return None
-    
-    def close_connection(self, connection):
-        """关闭数据库连接"""
-        if connection and connection.is_connected():
-            connection.close()
+    _instance = None
+    _pool = None  # 将连接池提升为类级别变量
+
+    def __new__(cls, *args, **kwargs):
+        if not cls._instance:
+            cls._instance = super(DatabaseManager, cls).__new__(cls, *args, **kwargs)
+        return cls._instance
+
+    @property
+    def pool(self):
+        """当首次访问pool属性时，才创建连接池"""
+        if self._pool is None:
+            logger.info("数据库连接池尚未初始化，正在尝试创建...")
+            try:
+                self._pool = pooling.MySQLConnectionPool(
+                    pool_name="smartstudio_pool",
+                    pool_size=10,  # 根据您的负载调整
+                    host=os.getenv("DB_HOST", "localhost"),
+                    port=int(os.getenv("DB_PORT", "3306")),
+                    database=os.getenv("DB_NAME", "intelligent_agent_db"),
+                    user=os.getenv("DB_USER", "root"),
+                    password=os.getenv("DB_PASSWORD", "password"),
+                    charset='utf8mb4',
+                    autocommit=True,
+                    connect_timeout=5 # 添加连接超时
+                )
+                logger.info("数据库连接池创建成功")
+            except Error as e:
+                logger.error(f"数据库连接池创建失败: {e}")
+                # 不在这里抛出致命错误，而是让调用方处理
+                raise
+        return self._pool
 
 db_manager = DatabaseManager()
+
+# FastAPI依赖项：用于从连接池获取和释放数据库连接 (修复后的版本)
+def get_db_connection():
+    """FastAPI dependency to get a database connection from the pool."""
+    try:
+        connection = db_manager.pool.get_connection()
+        yield connection
+    except Error as e:
+        logger.error(f"获取数据库连接失败（连接池可能创建失败或配置错误）: {e}")
+        raise HTTPException(status_code=503, detail="数据库服务暂时不可用或配置错误")
+    finally:
+        if 'connection' in locals() and connection.is_connected():
+            connection.close()
+
 
 class UserProfileGenerator:
     """用户画像生成器"""
     
-    def __init__(self, db_manager: DatabaseManager):
-        self.db_manager = db_manager
-    
-    def get_user_profile(self, user_id: str) -> Dict[str, Any]:
+    def get_user_profile(self, db_conn: mysql.connector.connection.MySQLConnection, user_id: str) -> Dict[str, Any]:
         """获取完整的用户画像信息"""
-        connection = None
         try:
-            connection = self.db_manager.get_connection()
-            cursor = connection.cursor(dictionary=True)
+            cursor = db_conn.cursor(dictionary=True)
             
             # 获取用户基本信息
             basic_info = self._get_basic_info(cursor, user_id)
@@ -171,9 +188,6 @@ class UserProfileGenerator:
         except Error as e:
             logger.error(f"查询用户画像失败: {e}")
             raise HTTPException(status_code=500, detail="查询用户画像失败")
-        finally:
-            if connection:
-                self.db_manager.close_connection(connection)
     
     def _get_basic_info(self, cursor, user_id: str):
         """获取用户基本信息"""
@@ -426,7 +440,7 @@ class UserProfileGenerator:
         return '；'.join(suggestions[:3]) if suggestions else ""
 
 # 创建用户画像生成器实例
-profile_generator = UserProfileGenerator(db_manager)
+profile_generator = UserProfileGenerator()
 
 # API端点定义
 
@@ -473,19 +487,6 @@ async def root():
                 transform: translateY(-2px);
                 box-shadow: 0 5px 15px rgba(0,0,0,0.2);
             }
-            .admin-link {
-                margin-top: 30px;
-                padding-top: 20px;
-                border-top: 1px solid #eee;
-            }
-            .admin-link a {
-                color: #666;
-                text-decoration: none;
-                font-size: 14px;
-            }
-            .admin-link a:hover {
-                color: #333;
-            }
         </style>
     </head>
     <body>
@@ -497,10 +498,6 @@ async def root():
 
             <a href="/login" class="btn">🚀 开始使用</a>
 
-            <div class="admin-link">
-                <a href="/admin">🔧 系统管理</a>
-            </div>
-
             <div style="margin-top: 20px; color: #999; font-size: 12px;">
                 版本 v1.2.0 | NacooLab
             </div>
@@ -509,19 +506,15 @@ async def root():
     </html>
     """)
 
+@app.get('/favicon.ico', include_in_schema=False)
+async def favicon():
+    """Provide a favicon to prevent 404 errors in logs."""
+    return Response(status_code=204)
+
 @app.get("/health")
-async def health_check():
+async def health_check(db_conn: mysql.connector.connection.MySQLConnection = Depends(get_db_connection)):
     """健康检查端点"""
-    try:
-        # 测试数据库连接
-        connection = db_manager.get_connection()
-        if connection:
-            db_manager.close_connection(connection)
-            db_status = "healthy"
-        else:
-            db_status = "unhealthy"
-    except Exception as e:
-        db_status = f"error: {str(e)}"
+    db_status = "healthy" if db_conn and db_conn.is_connected() else "unhealthy"
 
     return {
         "status": "healthy",
@@ -533,6 +526,7 @@ async def health_check():
 @app.get("/get_user_profile")
 async def get_user_profile(
     user_id: str,
+    db_conn: mysql.connector.connection.MySQLConnection = Depends(get_db_connection),
     api_key: str = Depends(verify_api_key),
     include_raw_data: bool = False
 ):
@@ -553,7 +547,7 @@ async def get_user_profile(
         logger.info(f"正在查询用户画像: {user_id}")
 
         # 获取用户画像
-        profile_data = profile_generator.get_user_profile(user_id)
+        profile_data = profile_generator.get_user_profile(db_conn, user_id)
 
         if "error" in profile_data:
             raise HTTPException(status_code=404, detail=profile_data["error"])
@@ -585,6 +579,7 @@ async def get_user_profile(
 @app.post("/batch_user_profiles")
 async def batch_get_user_profiles(
     user_ids: list[str],
+    db_conn: mysql.connector.connection.MySQLConnection = Depends(get_db_connection),
     api_key: str = Depends(verify_api_key),
     include_raw_data: bool = False
 ):
@@ -605,7 +600,7 @@ async def batch_get_user_profiles(
         results = []
         for user_id in user_ids:
             try:
-                profile_data = profile_generator.get_user_profile(user_id)
+                profile_data = profile_generator.get_user_profile(db_conn, user_id)
                 if "error" not in profile_data:
                     result = {
                         "user_id": user_id,
@@ -647,6 +642,7 @@ async def batch_get_user_profiles(
 @app.get("/profile/me")
 async def get_my_profile(
     current_user: dict = Depends(get_current_user),
+    db_conn: mysql.connector.connection.MySQLConnection = Depends(get_db_connection),
     include_raw_data: bool = False
 ):
     """
@@ -660,7 +656,7 @@ async def get_my_profile(
         logger.info(f"正在查询当前用户画像: {user_id}")
 
         # 获取用户画像
-        profile_data = profile_generator.get_user_profile(user_id)
+        profile_data = profile_generator.get_user_profile(db_conn, user_id)
 
         if "error" in profile_data:
             raise HTTPException(status_code=404, detail=profile_data["error"])
@@ -697,6 +693,7 @@ async def get_my_profile(
 @app.get("/profile/{target_user_id}")
 async def get_user_profile_by_id(
     target_user_id: str,
+    db_conn: mysql.connector.connection.MySQLConnection = Depends(get_db_connection),
     current_user: dict = Depends(require_roles(["admin", "teacher"])),
     include_raw_data: bool = False
 ):
@@ -707,7 +704,7 @@ async def get_user_profile_by_id(
         logger.info(f"管理员 {current_user.get('user_id')} 正在查询用户画像: {target_user_id}")
 
         # 获取用户画像
-        profile_data = profile_generator.get_user_profile(target_user_id)
+        profile_data = profile_generator.get_user_profile(db_conn, target_user_id)
 
         if "error" in profile_data:
             raise HTTPException(status_code=404, detail=profile_data["error"])
@@ -756,10 +753,42 @@ async def get_user_info(current_user: dict = Depends(get_current_user)):
         "timestamp": datetime.now().isoformat()
     }
 
+# ==================== 自定义异常和处理器 ====================
+
+class AdminLoginRequired(Exception):
+    """自定义异常，用于表示需要管理员登录"""
+    pass
+
+@app.exception_handler(AdminLoginRequired)
+async def admin_login_required_handler(request: Request, exc: AdminLoginRequired):
+    """捕获AdminLoginRequired异常并重定向到登录页面"""
+    response = RedirectResponse(url="/admin/login", status_code=303)
+    # 清除任何可能存在的无效cookie
+    response.delete_cookie("admin_session")
+    return response
+
+# ==================== 管理员认证依赖 ====================
+
+async def require_admin_login(request: Request, serializer: URLSafeTimedSerializer = Depends(get_serializer)):
+    """FastAPI依赖项，验证管理员会话，如果无效则抛出异常"""
+    logger.info(f"Verifying admin access for path: {request.url.path}")
+    session_cookie = request.cookies.get("admin_session")
+    if not session_cookie:
+        logger.warning("Admin session cookie not found. Redirecting to login page.")
+        raise AdminLoginRequired()
+    try:
+        # 验证会话，有效期为1小时 (3600秒)
+        data = serializer.loads(session_cookie, max_age=3600)
+        logger.info(f"Admin session is valid for user: {data.get('username')}")
+        return data
+    except (SignatureExpired, BadTimeSignature) as e:
+        logger.warning(f"Admin session cookie is invalid or expired: {e}. Redirecting to login page.")
+        raise AdminLoginRequired()
+
 # ==================== 配置界面路由 ====================
 
 @app.get("/config", response_class=HTMLResponse)
-async def config_interface():
+async def config_interface(user: dict = Depends(require_admin_login)):
     """配置界面"""
     # 读取静态HTML文件内容
     try:
@@ -777,11 +806,68 @@ async def config_interface():
         </html>
         """, status_code=404)
 
+@app.get("/api/config")
+async def get_config_values(user: dict = Depends(require_admin_login)):
+    """获取当前配置值以填充前端表单"""
+    return {
+        "db_host": os.getenv("DB_HOST", ""),
+        "db_port": os.getenv("DB_PORT", ""),
+        "db_name": os.getenv("DB_NAME", ""),
+        "db_user": os.getenv("DB_USER", ""),
+        "db_password": os.getenv("DB_PASSWORD", ""),
+        "api_key": os.getenv("API_KEY", ""),
+        "dify_api_url": os.getenv("DIFY_API_URL", ""),
+        "dify_api_key": os.getenv("DIFY_API_KEY", ""),
+        "dify_app_id": os.getenv("DIFY_APP_ID", ""),
+        "sso_endpoint": os.getenv("SSO_ENDPOINT", ""),
+        "sso_client_id": os.getenv("SSO_CLIENT_ID", ""),
+        "sso_client_secret": os.getenv("SSO_CLIENT_SECRET", ""),
+        "admin_username": os.getenv("ADMIN_USERNAME", ""),
+    }
 
+@app.post("/api/config")
+async def save_config(request: Request, user: dict = Depends(require_admin_login)):
+    """保存配置到.env文件"""
+    try:
+        form_data = await request.form()
+        env_file_path = ".env"
 
+        # 确保.env文件存在，如果不存在则从模板创建
+        if not os.path.exists(env_file_path):
+            shutil.copy(".env.example", env_file_path)
+
+        for key, value in form_data.items():
+            # 优化：只有在提供了新密码时才更新
+            if key.upper() == "ADMIN_PASSWORD" and not value:
+                continue
+            # 使用set_key来安全地更新或添加键值对
+            set_key(env_file_path, key.upper(), value)
+        
+        # 关键修复：强制重新加载.env文件到当前环境中
+        load_dotenv(override=True)
+        # 关键修复：重置数据库连接池，以便下次请求时使用新配置
+        db_manager._pool = None
+        logger.info("数据库连接池已重置，将在下次请求时使用新配置。")
+
+        logger.info("配置已成功保存到 .env 文件。")
+        return JSONResponse(
+            status_code=200,
+            content={
+                "status": "success",
+                "message": "配置已成功保存并重新加载。数据库连接将在下次使用时更新。"
+            }
+        )
+    except Exception as e:
+        logger.error(f"保存配置失败: {e}")
+        raise HTTPException(
+            status_code=500,
+            detail=f"保存配置失败: {str(e)}"
+        )
+
+# ==================== 管理后台路由 ====================
 
 @app.get("/admin", response_class=HTMLResponse)
-async def admin_dashboard():
+async def admin_dashboard(user: dict = Depends(require_admin_login)):
     """系统管理后台"""
     return HTMLResponse(content="""
     <html>
@@ -856,7 +942,7 @@ async def admin_dashboard():
                 <a href="/config" class="btn">📱 配置界面</a>
                 <a href="/docs" class="btn">📚 API文档</a>
                 <a href="/health" class="btn">🔍 健康检查</a>
-                <a href="/get_user_profile?user_id=user001" class="btn">👤 测试API</a>
+                <a href="/admin/logout" class="btn">🚪 退出登录</a>
             </div>
 
             <div class="back-link">
@@ -870,6 +956,70 @@ async def admin_dashboard():
     </body>
     </html>
     """)
+
+@app.get("/admin/login", response_class=HTMLResponse)
+async def admin_login_page(error: Optional[str] = None):
+    """显示管理员登录页面"""
+    error_message = ""
+    if error:
+        error_message = '<div class="alert alert-danger mt-3">用户名或密码错误。</div>'
+
+    return HTMLResponse(content=f"""
+    <html>
+    <head>
+        <title>管理员登录</title>
+        <meta charset="UTF-8">
+        <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.1.3/dist/css/bootstrap.min.css" rel="stylesheet">
+        <style>
+            body {{ background: linear-gradient(135deg, #667eea 0%, #764ba2 100%); display: flex; align-items: center; justify-content: center; min-height: 100vh; }}
+            .login-card {{ background: white; border-radius: 15px; padding: 40px; box-shadow: 0 10px 30px rgba(0,0,0,0.2); max-width: 400px; width: 100%; }}
+        </style>
+    </head>
+    <body>
+        <div class="login-card">
+            <div class="text-center mb-4">
+                <h2>🔧 系统管理后台登录</h2>
+            </div>
+            {error_message}
+            <form method="post">
+                <div class="mb-3">
+                    <label for="username" class="form-label">用户名</label>
+                    <input type="text" class="form-control" id="username" name="username" required>
+                </div>
+                <div class="mb-3">
+                    <label for="password" class="form-label">密码</label>
+                    <input type="password" class="form-control" id="password" name="password" required>
+                </div>
+                <button type="submit" class="btn btn-primary w-100">登录</button>
+            </form>
+        </div>
+    </body>
+    </html>
+    """)
+
+@app.post("/admin/login")
+async def handle_admin_login(username: str = Form(...), password: str = Form(...), serializer: URLSafeTimedSerializer = Depends(get_serializer)):
+    """处理管理员登录请求"""
+    admin_user = os.getenv("ADMIN_USERNAME", "admin")
+    admin_pass = os.getenv("ADMIN_PASSWORD", "admin")
+
+    if username == admin_user and password == admin_pass:
+        response = RedirectResponse(url="/admin", status_code=303)
+        session_data = {"username": username}
+        session_cookie = serializer.dumps(session_data)
+        response.set_cookie(key="admin_session", value=session_cookie, httponly=True, max_age=3600, samesite="lax")
+        return response
+    else:
+        # 登录失败，重定向回登录页并带上错误提示
+        return RedirectResponse(url="/admin/login?error=1", status_code=303)
+
+@app.get("/admin/logout")
+async def admin_logout():
+    """处理管理员退出登录"""
+    response = RedirectResponse(url="/admin/login", status_code=303)
+    response.delete_cookie("admin_session")
+    return response
+
 
 # ==================== 身份认证相关路由 ====================
 
