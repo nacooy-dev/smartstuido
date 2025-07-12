@@ -11,7 +11,7 @@ from datetime import datetime
 from fastapi import FastAPI, HTTPException, Security, Depends, Request, Form, UploadFile, File
 from fastapi.security import APIKeyHeader
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import HTMLResponse, JSONResponse, RedirectResponse, Response
+from fastapi.responses import HTMLResponse, JSONResponse, RedirectResponse, Response, StreamingResponse
 from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
 import mysql.connector
@@ -19,6 +19,8 @@ from mysql.connector import pooling, Error
 import json
 import shutil
 from dotenv import load_dotenv, set_key
+import traceback
+import requests
 from starlette.exceptions import HTTPException as StarletteHTTPException
 from itsdangerous import URLSafeTimedSerializer, SignatureExpired, BadTimeSignature
 
@@ -70,7 +72,7 @@ api_key_header = APIKeyHeader(name="X-API-Key", auto_error=True)
 
 def verify_api_key(api_key: str = Security(api_key_header)):
     """验证API密钥"""
-    expected_api_key = os.getenv("API_KEY", "dify-agent-secret-key-2024")
+    expected_api_key = os.getenv("API_KEY") or "dify-agent-secret-key-2024"
     if api_key != expected_api_key:
         raise HTTPException(
             status_code=403,
@@ -93,22 +95,26 @@ class DatabaseManager:
         """当首次访问pool属性时，才创建连接池"""
         if self._pool is None:
             logger.info("数据库连接池尚未初始化，正在尝试创建...")
+            db_config_for_log = {
+                "host": os.getenv("DB_HOST") or "localhost",
+                "port": int(os.getenv("DB_PORT") or "3306"),
+                "database": os.getenv("DB_NAME") or "intelligent_agent_db",
+                "user": os.getenv("DB_USER") or "root",
+            }
             try:
                 self._pool = pooling.MySQLConnectionPool(
                     pool_name="smartstudio_pool",
                     pool_size=10,  # 根据您的负载调整
-                    host=os.getenv("DB_HOST", "localhost"),
-                    port=int(os.getenv("DB_PORT", "3306")),
-                    database=os.getenv("DB_NAME", "intelligent_agent_db"),
-                    user=os.getenv("DB_USER", "root"),
-                    password=os.getenv("DB_PASSWORD", "password"),
+                    password=os.getenv("DB_PASSWORD") or "password",
                     charset='utf8mb4',
                     autocommit=True,
-                    connect_timeout=5 # 添加连接超时
+                    connect_timeout=5, # 添加连接超时
+                    **db_config_for_log
                 )
                 logger.info("数据库连接池创建成功")
             except Error as e:
-                logger.error(f"数据库连接池创建失败: {e}")
+                logger.error(f"数据库连接池创建失败: {e}", exc_info=True)
+                logger.error(f"使用的数据库配置 (密码已隐藏): {db_config_for_log}")
                 # 不在这里抛出致命错误，而是让调用方处理
                 raise
         return self._pool
@@ -137,28 +143,37 @@ class UserProfileGenerator:
         try:
             cursor = db_conn.cursor(dictionary=True)
             
-            # 获取用户基本信息
-            basic_info = self._get_basic_info(cursor, user_id)
-            if not basic_info:
+            # 1. 一次性获取所有 "一" 端的数据 (users, student_profiles, learning_preferences)
+            main_data_query = """
+            SELECT 
+                u.id, u.username, u.real_name, u.email, u.phone, u.gender, u.birth_date,
+                sp.student_id, sp.grade_level, sp.major, sp.class_name, sp.enrollment_year, sp.current_semester, sp.academic_status,
+                lp.learning_style, lp.preferred_pace, lp.preferred_time, lp.interaction_style, lp.feedback_preference
+            FROM users u
+            LEFT JOIN student_profiles sp ON u.id = sp.user_id
+            LEFT JOIN learning_preferences lp ON u.id = lp.user_id
+            WHERE u.id = %s
+            """
+            cursor.execute(main_data_query, (user_id,))
+            main_data = cursor.fetchone()
+
+            if not main_data:
                 return {"error": "用户不存在"}
+
+            # 分离数据
+            basic_info_keys = ['id', 'username', 'real_name', 'email', 'phone', 'gender', 'birth_date']
+            student_info_keys = ['student_id', 'grade_level', 'major', 'class_name', 'enrollment_year', 'current_semester', 'academic_status']
+            preferences_keys = ['learning_style', 'preferred_pace', 'preferred_time', 'interaction_style', 'feedback_preference']
+
+            basic_info = {k: main_data[k] for k in basic_info_keys if k in main_data}
+            student_info = {k: main_data[k] for k in student_info_keys if main_data.get(k) is not None}
+            preferences = {k: main_data[k] for k in preferences_keys if main_data.get(k) is not None}
             
-            # 获取学生信息
-            student_info = self._get_student_info(cursor, user_id)
-            
-            # 获取学习能力评估
-            assessments = self._get_learning_assessments(cursor, user_id)
-            
-            # 获取学习记录
-            learning_records = self._get_learning_records(cursor, user_id)
-            
-            # 获取兴趣偏好
-            interests = self._get_user_interests(cursor, user_id)
-            
-            # 获取学习偏好
-            preferences = self._get_learning_preferences(cursor, user_id)
-            
-            # 获取个性特征
-            personality = self._get_personality_traits(cursor, user_id)
+            # 2. 分别获取所有 "多" 端的数据
+            assessments = self._get_related_data(cursor, "learning_assessments", user_id, "assessment_date DESC")
+            learning_records = self._get_related_data(cursor, "learning_records", user_id, "last_study_date DESC")
+            interests = self._get_related_data(cursor, "user_interests", user_id, "interest_level DESC")
+            personality = self._get_related_data(cursor, "personality_traits", user_id, "confidence_level DESC")
             
             # 生成格式化的用户画像描述
             profile_description = self._generate_profile_description({
@@ -175,12 +190,12 @@ class UserProfileGenerator:
                 "user_id": user_id,
                 "user_profile_description": profile_description,
                 "raw_data": {
-                    "basic_info": basic_info,
-                    "student_info": student_info,
+                    "basic_info": basic_info or {},
+                    "student_info": student_info or {},
                     "assessments": assessments,
                     "learning_records": learning_records,
                     "interests": interests,
-                    "preferences": preferences,
+                    "preferences": preferences or {},
                     "personality": personality
                 }
             }
@@ -189,60 +204,13 @@ class UserProfileGenerator:
             logger.error(f"查询用户画像失败: {e}")
             raise HTTPException(status_code=500, detail="查询用户画像失败")
     
-    def _get_basic_info(self, cursor, user_id: str):
-        """获取用户基本信息"""
-        cursor.execute(
-            "SELECT * FROM users WHERE id = %s",
-            (user_id,)
-        )
-        return cursor.fetchone()
-    
-    def _get_student_info(self, cursor, user_id: str):
-        """获取学生信息"""
-        cursor.execute(
-            "SELECT * FROM student_profiles WHERE user_id = %s",
-            (user_id,)
-        )
-        return cursor.fetchone()
-    
-    def _get_learning_assessments(self, cursor, user_id: str):
-        """获取学习能力评估"""
-        cursor.execute(
-            "SELECT * FROM learning_assessments WHERE user_id = %s ORDER BY assessment_date DESC",
-            (user_id,)
-        )
-        return cursor.fetchall()
-    
-    def _get_learning_records(self, cursor, user_id: str):
-        """获取学习记录"""
-        cursor.execute(
-            "SELECT * FROM learning_records WHERE user_id = %s ORDER BY last_study_date DESC",
-            (user_id,)
-        )
-        return cursor.fetchall()
-    
-    def _get_user_interests(self, cursor, user_id: str):
-        """获取用户兴趣"""
-        cursor.execute(
-            "SELECT * FROM user_interests WHERE user_id = %s ORDER BY interest_level DESC",
-            (user_id,)
-        )
-        return cursor.fetchall()
-    
-    def _get_learning_preferences(self, cursor, user_id: str):
-        """获取学习偏好"""
-        cursor.execute(
-            "SELECT * FROM learning_preferences WHERE user_id = %s",
-            (user_id,)
-        )
-        return cursor.fetchone()
-    
-    def _get_personality_traits(self, cursor, user_id: str):
-        """获取个性特征"""
-        cursor.execute(
-            "SELECT * FROM personality_traits WHERE user_id = %s ORDER BY confidence_level DESC",
-            (user_id,)
-        )
+    def _get_related_data(self, cursor, table_name: str, user_id: str, order_by: Optional[str] = None):
+        """通用函数，用于从关联表中获取数据"""
+        query = f"SELECT * FROM {table_name} WHERE user_id = %s"
+        if order_by:
+            query += f" ORDER BY {order_by}"
+        
+        cursor.execute(query, (user_id,))
         return cursor.fetchall()
 
     def _generate_profile_description(self, data: Dict[str, Any]) -> str:
@@ -819,6 +787,7 @@ async def get_config_values(user: dict = Depends(require_admin_login)):
         "dify_api_url": os.getenv("DIFY_API_URL", ""),
         "dify_api_key": os.getenv("DIFY_API_KEY", ""),
         "dify_app_id": os.getenv("DIFY_APP_ID", ""),
+        "dify_app_type": os.getenv("DIFY_APP_TYPE", "chat"),
         "sso_endpoint": os.getenv("SSO_ENDPOINT", ""),
         "sso_client_id": os.getenv("SSO_CLIENT_ID", ""),
         "sso_client_secret": os.getenv("SSO_CLIENT_SECRET", ""),
@@ -942,6 +911,7 @@ async def admin_dashboard(user: dict = Depends(require_admin_login)):
                 <a href="/config" class="btn">📱 配置界面</a>
                 <a href="/docs" class="btn">📚 API文档</a>
                 <a href="/health" class="btn">🔍 健康检查</a>
+                <a href="/dify-test" class="btn">🤖 Dify功能测试</a>
                 <a href="/admin/logout" class="btn">🚪 退出登录</a>
             </div>
 
@@ -1000,16 +970,20 @@ async def admin_login_page(error: Optional[str] = None):
 @app.post("/admin/login")
 async def handle_admin_login(username: str = Form(...), password: str = Form(...), serializer: URLSafeTimedSerializer = Depends(get_serializer)):
     """处理管理员登录请求"""
-    admin_user = os.getenv("ADMIN_USERNAME", "admin")
-    admin_pass = os.getenv("ADMIN_PASSWORD", "admin")
+    admin_user = os.getenv("ADMIN_USERNAME") or "admin"
+    admin_pass = os.getenv("ADMIN_PASSWORD") or "admin"
+
+    logger.info(f"Admin login attempt for user: '{username}'")
 
     if username == admin_user and password == admin_pass:
+        logger.info(f"Admin login successful for user: '{username}'")
         response = RedirectResponse(url="/admin", status_code=303)
         session_data = {"username": username}
         session_cookie = serializer.dumps(session_data)
         response.set_cookie(key="admin_session", value=session_cookie, httponly=True, max_age=3600, samesite="lax")
         return response
     else:
+        logger.warning(f"Admin login failed for user: '{username}'. Password match failed.")
         # 登录失败，重定向回登录页并带上错误提示
         return RedirectResponse(url="/admin/login?error=1", status_code=303)
 
@@ -1020,6 +994,118 @@ async def admin_logout():
     response.delete_cookie("admin_session")
     return response
 
+# ==================== Dify Test Interface ====================
+
+@app.get("/dify-test", response_class=HTMLResponse)
+async def dify_test_page(user: dict = Depends(require_admin_login)):
+    """提供一个专门用于测试Dify对接的页面"""
+    try:
+        with open("dify_test.html", "r", encoding="utf-8") as f:
+            html_content = f.read()
+        return HTMLResponse(content=html_content)
+    except FileNotFoundError:
+        return HTMLResponse(content="<h1>错误：dify_test.html 文件未找到</h1>", status_code=404)
+
+@app.post("/test-dify")
+async def handle_dify_test(
+    request: Request,
+    db_conn: mysql.connector.connection.MySQLConnection = Depends(get_db_connection),
+    user: dict = Depends(require_admin_login)
+):
+    """处理Dify对接测试请求，并流式返回结果"""
+    try:
+        data = await request.json()
+        user_id = data.get("user_id")
+        query = data.get("query")
+        logger.info(f"[Dify Test] 收到测试请求, user_id: '{user_id}', query: '{query}'")
+
+        if not user_id or not query:
+            raise HTTPException(status_code=400, detail="user_id 和 query 不能为空")
+
+        # 1. 获取用户画像
+        logger.info(f"[Dify Test] 获取用户 '{user_id}' 的画像...")
+        profile_data = profile_generator.get_user_profile(db_conn, user_id)
+        if "error" in profile_data:
+            raise HTTPException(status_code=404, detail=f"获取用户画像失败: {profile_data['error']}")
+        
+        user_profile_description = profile_data.get("user_profile_description", "")
+        logger.info(f"[Dify Test] 用户画像获取成功, 长度: {len(user_profile_description)} 字符")
+
+        # 2. 调用Dify API
+        dify_api_url = os.getenv("DIFY_API_URL")
+        dify_api_key = os.getenv("DIFY_API_KEY")
+        dify_app_type = os.getenv("DIFY_APP_TYPE") or "chat"
+
+        logger.info(f"[Dify Test] Dify配置 - URL: {dify_api_url}, Type: {dify_app_type}")
+
+        if not dify_api_url or not dify_api_key:
+            logger.error("[Dify Test] Dify API URL 或 Key 未在 .env 文件中配置。")
+            raise HTTPException(status_code=500, detail="Dify API配置不完整，请在配置页面设置")
+
+        headers = {
+            'Authorization': f'Bearer {dify_api_key}',
+            'Content-Type': 'application/json'
+        }
+
+        if dify_app_type == 'workflow':
+            dify_endpoint = f"{dify_api_url}/workflows/run"
+            payload = {
+                "inputs": {
+                    "user_profile": user_profile_description,
+                    "query": query  # 假设工作流中也有一个名为query的输入变量
+                },
+                "user": user_id,
+                "response_mode": "streaming"
+            }
+            logger.info("[Dify Test] 使用 [工作流] 模式调用API")
+        else: # 默认为chat模式
+            dify_endpoint = f"{dify_api_url}/chat-messages"
+            payload = {
+                "inputs": {}, # Chat模式下，自定义输入在inputs里
+                "query": query,
+                "user": user_id,
+                "response_mode": "streaming"
+            }
+            logger.info("[Dify Test] 使用 [聊天] 模式调用API")
+
+        logger.info(f"[Dify Test] 正在调用Dify API: {dify_endpoint}")
+        logger.debug(f"[Dify Test] 发送的Payload: {json.dumps(payload, indent=2, ensure_ascii=False)}")
+
+        # 3. 流式返回Dify的响应
+        def stream_dify_response():
+            try:
+                with requests.post(dify_endpoint, headers=headers, json=payload, stream=True, timeout=60) as r:
+                    if r.status_code != 200:
+                        error_content = r.text
+                        logger.error(f"[Dify Test] Dify API返回错误 {r.status_code}: {error_content}")
+                        # 向前端流式发送一个结构化的错误信息
+                        error_payload = json.dumps({"event": "error", "message": f"Dify API返回错误 {r.status_code}", "details": error_content})
+                        yield f"data: {error_payload}\n\n"
+                        return
+                    
+                    logger.info("[Dify Test] Dify连接成功，开始接收流式数据...")
+                    stream_has_data = False
+                    for chunk in r.iter_content(chunk_size=None): # 使用None以避免解码问题
+                        if chunk:
+                            stream_has_data = True
+                            yield chunk
+                    
+                    if not stream_has_data:
+                        logger.warning("[Dify Test] Dify API返回了成功的状态码，但响应流为空。请检查Dify工作流是否能正常产生输出，以及API URL是否正确。")
+                        error_payload = json.dumps({"event": "error", "message": "Dify连接成功但未返回任何数据", "details": "响应流为空。请检查Dify工作流配置和API URL。"})
+                        yield f"data: {error_payload}\n\n"
+
+            except requests.exceptions.RequestException as e:
+                logger.error(f"[Dify Test] 请求Dify API时发生网络错误: {e}")
+                error_payload = json.dumps({"event": "error", "message": "连接Dify API失败", "details": str(e)})
+                yield f"data: {error_payload}\n\n"
+
+        return StreamingResponse(stream_dify_response(), media_type="text/event-stream")
+
+    except Exception as e:
+        tb_str = traceback.format_exc()
+        logger.error(f"[Dify Test] 测试过程中发生意外错误: {e}\n{tb_str}")
+        return JSONResponse(status_code=500, content={"detail": "测试失败: 服务器内部错误，请查看日志。"})
 
 # ==================== 身份认证相关路由 ====================
 

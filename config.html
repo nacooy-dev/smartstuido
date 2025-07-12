@@ -86,6 +86,14 @@
                             <label for="dify_app_id" class="form-label">Dify App ID</label>
                             <input type="text" class="form-control" id="dify_app_id" name="dify_app_id">
                         </div>
+                        <div class="col-md-12">
+                            <label for="dify_app_type" class="form-label">Dify 应用类型</label>
+                            <select class="form-select" id="dify_app_type" name="dify_app_type">
+                                <option value="chat" selected>聊天型应用 (Chat)</option>
+                                <option value="workflow">工作流型应用 (Workflow)</option>
+                            </select>
+                            <small class="form-text text-muted">请根据您在Dify中创建的应用类型进行选择。</small>
+                        </div>
                     </div>
 
                     <hr class="my-4">
