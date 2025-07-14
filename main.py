@@ -5,6 +5,7 @@
 
 import os
 import logging
+import re
 from typing import Optional, Dict, Any
 from datetime import datetime
 
@@ -18,7 +19,7 @@ import mysql.connector
 from mysql.connector import pooling, Error
 import json
 import shutil
-from dotenv import load_dotenv, set_key
+from dotenv import load_dotenv, set_key, dotenv_values
 import traceback
 import requests
 from starlette.exceptions import HTTPException as StarletteHTTPException
@@ -27,8 +28,18 @@ from itsdangerous import URLSafeTimedSerializer, SignatureExpired, BadTimeSignat
 # 导入身份认证模块
 from auth_integration import get_current_user, get_optional_user, require_roles
 
+# 导入本地认证模块 (用于演示)
+import auth_local
+
 # 在所有代码之前加载.env文件
-load_dotenv()
+# --- Robust Configuration Loading ---
+# 手动加载.env文件并强制覆盖os.environ，以解决系统环境变量冲突问题。
+env_vars = dotenv_values(".env")
+if env_vars:
+    os.environ.update(env_vars)
+    print("✅ .env file loaded and environment variables have been updated.")
+else:
+    print("⚠️ .env file not found or is empty. Using system environment variables only.")
 
 # 配置日志
 logging.basicConfig(level=logging.INFO)
@@ -107,6 +118,8 @@ class DatabaseManager:
                     pool_size=10,  # 根据您的负载调整
                     password=os.getenv("DB_PASSWORD") or "password",
                     charset='utf8mb4',
+                    collation='utf8mb4_unicode_ci', # 关键修复：确保连接会话的编码与数据库一致，解决中文乱码问题
+                    pool_reset_session=True, # 关键修复：防止从连接池中获取到过期的连接，提高稳定性
                     autocommit=True,
                     connect_timeout=5, # 添加连接超时
                     **db_config_for_log
@@ -409,6 +422,95 @@ class UserProfileGenerator:
 
 # 创建用户画像生成器实例
 profile_generator = UserProfileGenerator()
+
+async def _call_dify_stream(user_id: str, query: str, user_profile_description: str):
+    """
+    Helper function to call Dify's streaming API and return the response.
+    It processes the entire workflow stream and yields a single event 
+    with the final answer.
+    """
+
+    def stream_processor():
+        try:
+            dify_api_url = os.getenv("DIFY_API_URL")
+            dify_api_key = os.getenv("DIFY_API_KEY")
+            dify_app_type = os.getenv("DIFY_APP_TYPE") or "chat"
+
+            logger.info(f"[Dify Call] Initializing stream for user '{user_id}'. Type: {dify_app_type}")
+
+            if not dify_api_url or not dify_api_key:
+                logger.error("[Dify Call] Dify API URL or Key is not configured.")
+                error_payload = json.dumps({"event": "error", "message": "Dify API配置不完整", "details": "请联系管理员在后台 /config 页面中设置Dify API URL和Key。"})
+                yield f"data: {error_payload}\n\n"
+                return
+
+            headers = {'Authorization': f'Bearer {dify_api_key}', 'Content-Type': 'application/json'}
+
+            if dify_app_type == 'workflow':
+                dify_endpoint = f"{dify_api_url}/workflows/run"
+                payload = {"inputs": {"user_profile": user_profile_description, "query": query}, "user": user_id, "response_mode": "streaming"}
+            else: # default to chat
+                dify_endpoint = f"{dify_api_url}/chat-messages"
+                payload = {"inputs": {}, "query": query, "user": user_id, "response_mode": "streaming"}
+
+            logger.info(f"[Dify Call] Sending request to Dify endpoint: {dify_endpoint}")
+
+            final_answer = None
+
+            with requests.post(dify_endpoint, headers=headers, json=payload, stream=True, timeout=60) as r:
+                logger.info(f"[Dify Call] Received response from Dify with status code: {r.status_code}")
+                if r.status_code != 200:
+                    error_content = r.text
+                    logger.error(f"[Dify Call] Dify API returned an error: {error_content}")
+                    error_payload = json.dumps({"event": "error", "message": f"Dify API返回错误 {r.status_code}", "details": error_content})
+                    yield f"data: {error_payload}\n\n"
+                    return
+
+                logger.info("[Dify Call] Connection successful. Processing stream to find final answer...")
+                for line in r.iter_lines():
+                    if line:
+                        decoded_line = line.decode('utf-8')
+                        if decoded_line.startswith('data:'):
+                            try:
+                                data_str = decoded_line[len('data:'):].strip()
+                                if data_str and data_str != '[DONE]':
+                                    event_data = json.loads(data_str)
+                                    if event_data.get('event') == 'workflow_finished' and final_answer is None:
+                                        outputs = event_data.get('data', {}).get('outputs', {})
+                                        # 按偏好顺序查找常见的输出变量名
+                                        possible_keys = ['answer', 'text', 'result', 'output']
+                                        for key in possible_keys:
+                                            if key in outputs and outputs[key]:
+                                                final_answer = outputs[key]
+                                                logger.info(f"[Dify Call] Successfully extracted final answer from output variable '{key}'.")
+                                                break  # 找到后退出内层循环
+                                        
+                                        if final_answer is not None:
+                                            break # 找到答案后退出外层循环
+                            except json.JSONDecodeError:
+                                logger.warning(f"[Dify Call] Could not parse JSON from Dify event: {decoded_line}")
+                                continue
+            
+            if final_answer is not None:
+                logger.info(f"[Dify Call] Original answer from workflow: {final_answer[:150]}...")
+                # Clean the answer to remove <think> blocks
+                cleaned_answer = re.sub(r"<think>.*?</think>", "", final_answer, flags=re.DOTALL).strip()
+                logger.info(f"[Dify Call] Cleaned answer to be sent: {cleaned_answer[:150]}...")
+                final_payload = json.dumps({"event": "final_answer", "data": cleaned_answer})
+                logger.info(f"[Dify Call] Sending final answer to client.")
+                yield f"data: {final_payload}\n\n"
+            else:
+                logger.error("[Dify Call] Workflow finished but no 'answer' field was found in the output.")
+                error_payload = json.dumps({"event": "error", "message": "未能从工作流中提取到最终答案", "details": "工作流已结束，但返回的数据中不包含 'answer' 字段。请检查Dify工作流的输出变量设置。"})
+                yield f"data: {error_payload}\n\n"
+
+        except Exception as e:
+            tb_str = traceback.format_exc()
+            logger.error(f"[Dify Call] An unexpected error occurred: {e}\n{tb_str}")
+            error_payload = json.dumps({"event": "error", "message": "服务器内部发生意外错误", "details": str(e)})
+            yield f"data: {error_payload}\n\n"
+
+    return StreamingResponse(stream_processor(), media_type="text/event-stream")
 
 # API端点定义
 
@@ -1032,75 +1134,7 @@ async def handle_dify_test(
         logger.info(f"[Dify Test] 用户画像获取成功, 长度: {len(user_profile_description)} 字符")
 
         # 2. 调用Dify API
-        dify_api_url = os.getenv("DIFY_API_URL")
-        dify_api_key = os.getenv("DIFY_API_KEY")
-        dify_app_type = os.getenv("DIFY_APP_TYPE") or "chat"
-
-        logger.info(f"[Dify Test] Dify配置 - URL: {dify_api_url}, Type: {dify_app_type}")
-
-        if not dify_api_url or not dify_api_key:
-            logger.error("[Dify Test] Dify API URL 或 Key 未在 .env 文件中配置。")
-            raise HTTPException(status_code=500, detail="Dify API配置不完整，请在配置页面设置")
-
-        headers = {
-            'Authorization': f'Bearer {dify_api_key}',
-            'Content-Type': 'application/json'
-        }
-
-        if dify_app_type == 'workflow':
-            dify_endpoint = f"{dify_api_url}/workflows/run"
-            payload = {
-                "inputs": {
-                    "user_profile": user_profile_description,
-                    "query": query  # 假设工作流中也有一个名为query的输入变量
-                },
-                "user": user_id,
-                "response_mode": "streaming"
-            }
-            logger.info("[Dify Test] 使用 [工作流] 模式调用API")
-        else: # 默认为chat模式
-            dify_endpoint = f"{dify_api_url}/chat-messages"
-            payload = {
-                "inputs": {}, # Chat模式下，自定义输入在inputs里
-                "query": query,
-                "user": user_id,
-                "response_mode": "streaming"
-            }
-            logger.info("[Dify Test] 使用 [聊天] 模式调用API")
-
-        logger.info(f"[Dify Test] 正在调用Dify API: {dify_endpoint}")
-        logger.debug(f"[Dify Test] 发送的Payload: {json.dumps(payload, indent=2, ensure_ascii=False)}")
-
-        # 3. 流式返回Dify的响应
-        def stream_dify_response():
-            try:
-                with requests.post(dify_endpoint, headers=headers, json=payload, stream=True, timeout=60) as r:
-                    if r.status_code != 200:
-                        error_content = r.text
-                        logger.error(f"[Dify Test] Dify API返回错误 {r.status_code}: {error_content}")
-                        # 向前端流式发送一个结构化的错误信息
-                        error_payload = json.dumps({"event": "error", "message": f"Dify API返回错误 {r.status_code}", "details": error_content})
-                        yield f"data: {error_payload}\n\n"
-                        return
-                    
-                    logger.info("[Dify Test] Dify连接成功，开始接收流式数据...")
-                    stream_has_data = False
-                    for chunk in r.iter_content(chunk_size=None): # 使用None以避免解码问题
-                        if chunk:
-                            stream_has_data = True
-                            yield chunk
-                    
-                    if not stream_has_data:
-                        logger.warning("[Dify Test] Dify API返回了成功的状态码，但响应流为空。请检查Dify工作流是否能正常产生输出，以及API URL是否正确。")
-                        error_payload = json.dumps({"event": "error", "message": "Dify连接成功但未返回任何数据", "details": "响应流为空。请检查Dify工作流配置和API URL。"})
-                        yield f"data: {error_payload}\n\n"
-
-            except requests.exceptions.RequestException as e:
-                logger.error(f"[Dify Test] 请求Dify API时发生网络错误: {e}")
-                error_payload = json.dumps({"event": "error", "message": "连接Dify API失败", "details": str(e)})
-                yield f"data: {error_payload}\n\n"
-
-        return StreamingResponse(stream_dify_response(), media_type="text/event-stream")
+        return await _call_dify_stream(user_id, query, user_profile_description)
 
     except Exception as e:
         tb_str = traceback.format_exc()
@@ -1109,9 +1143,198 @@ async def handle_dify_test(
 
 # ==================== 身份认证相关路由 ====================
 
+# ==================== Demo Routes (Special Version) ====================
+
+async def require_demo_login(request: Request, serializer: URLSafeTimedSerializer = Depends(get_serializer)):
+    """FastAPI依赖项，验证演示用户的会话。如果无效，则重定向到登录页面。"""
+    session_cookie = request.cookies.get("demo_user_session")
+    if not session_cookie:
+        return RedirectResponse(url="/demo/login", status_code=303)
+    try:
+        # 为了方便演示，会话有效期设置为8小时
+        data = serializer.loads(session_cookie, max_age=8 * 3600)
+        return data
+    except (SignatureExpired, BadTimeSignature):
+        response = RedirectResponse(url="/demo/login", status_code=303)
+        response.delete_cookie("demo_user_session")
+        return response
+
+@app.get("/demo/login", response_class=HTMLResponse)
+async def demo_login_page(request: Request, error: Optional[str] = None):
+    """显示演示版本的登录页面。"""
+    return templates.TemplateResponse("login_demo.html", {"request": request, "error": error})
+
+@app.post("/demo/login")
+async def handle_demo_login(
+    request: Request,
+    username: str = Form(...),
+    password: str = Form(...),
+    db_conn: mysql.connector.connection.MySQLConnection = Depends(get_db_connection),
+    serializer: URLSafeTimedSerializer = Depends(get_serializer)
+):
+    """处理演示用户的登录请求。"""
+    user = auth_local.authenticate_user(db_conn, username, password)
+    if not user:
+        # 登录失败，重定向回登录页并带上错误提示
+        return RedirectResponse(url="/demo/login?error=1", status_code=303)
+    
+    # 登录成功，设置会话cookie并重定向到聊天页面
+    response = RedirectResponse(url="/demo/chat", status_code=303)
+    session_data = {"user_id": user["id"], "username": user["username"], "real_name": user["real_name"]}
+    session_cookie = serializer.dumps(session_data)
+    response.set_cookie(key="demo_user_session", value=session_cookie, httponly=True, max_age=8 * 3600, samesite="lax")
+    return response
+
+@app.get("/demo/logout")
+async def demo_logout():
+    """处理演示用户退出登录。"""
+    response = RedirectResponse(url="/demo/login", status_code=303)
+    response.delete_cookie("demo_user_session")
+    return response
+
+@app.get("/demo/chat", response_class=HTMLResponse)
+async def demo_chat_page(request: Request, user: dict = Depends(require_demo_login)):
+    """显示演示聊天页面，此路由受登录保护。"""
+    return templates.TemplateResponse("chat_demo.html", {
+        "request": request,
+        "user_id": user.get("user_id"),
+        "real_name": user.get("real_name")
+    })
+
+@app.post("/demo/chat")
+async def handle_demo_chat(
+    request: Request,
+    db_conn: mysql.connector.connection.MySQLConnection = Depends(get_db_connection),
+    user: dict = Depends(require_demo_login)
+):
+    """处理来自聊天页面的请求，并流式返回Dify的响应。"""
+    try:
+        data = await request.json()
+        query = data.get("query")
+        # 从安全的会话中获取用户ID，而不是从请求体中获取
+        user_id = user.get("user_id")
+
+        if not query:
+            raise HTTPException(status_code=400, detail="Query cannot be empty.")
+
+        # 1. 获取用户画像
+        profile_data = profile_generator.get_user_profile(db_conn, user_id)
+        if "error" in profile_data:
+            raise HTTPException(status_code=404, detail=f"获取用户画像失败: {profile_data['error']}")
+        
+        user_profile_description = profile_data.get("user_profile_description", "")
+
+        # 2. 调用Dify API
+        return await _call_dify_stream(user_id, query, user_profile_description)
+
+    except Exception as e:
+        logger.error(f"演示聊天处理失败: {e}\n{traceback.format_exc()}")
+        return JSONResponse(status_code=500, content={"detail": "服务器内部错误，请查看日志。"})
+
+# ==================== Direct Demo (No Login) ====================
+
+@app.get("/demo/direct-chat", response_class=HTMLResponse)
+async def direct_chat_page(request: Request):
+    """显示一个无需登录的、直接以李晓明身份进行问答的演示页面。"""
+    return templates.TemplateResponse("chat_direct_demo.html", {"request": request})
+
+@app.post("/demo/direct-chat-api")
+async def handle_direct_chat(
+    request: Request,
+    db_conn: mysql.connector.connection.MySQLConnection = Depends(get_db_connection)
+):
+    """处理来自直接演示页面的聊天请求。"""
+    try:
+        data = await request.json()
+        query = data.get("query")
+        user_id = "lixiaoming"  # Hardcoded user
+
+        if not query:
+            raise HTTPException(status_code=400, detail="Query cannot be empty.")
+
+        # 1. 获取用户画像
+        profile_data = profile_generator.get_user_profile(db_conn, user_id)
+        if "error" in profile_data:
+            raise HTTPException(status_code=404, detail=f"获取用户画像失败: {profile_data['error']}")
+        
+        user_profile_description = profile_data.get("user_profile_description", "")
+
+        # 2. 调用Dify API
+        return await _call_dify_stream(user_id, query, user_profile_description)
+
+    except Exception as e:
+        logger.error(f"直接演示聊天处理失败: {e}\n{traceback.format_exc()}")
+        return JSONResponse(status_code=500, content={"detail": "服务器内部错误，请查看日志。"})
+
+@app.get("/demo/direct-chat/zhang", response_class=HTMLResponse)
+async def direct_chat_page_zhang(request: Request):
+    """显示一个无需登录的、直接以张博帅身份进行问答的演示页面。"""
+    return templates.TemplateResponse("chat_direct_demo_zhang.html", {"request": request})
+
+@app.post("/demo/direct-chat-api/zhang")
+async def handle_direct_chat_zhang(
+    request: Request,
+    db_conn: mysql.connector.connection.MySQLConnection = Depends(get_db_connection)
+):
+    """处理来自张博帅直接演示页面的聊天请求。"""
+    try:
+        data = await request.json()
+        query = data.get("query")
+        user_id = "zhangboshuai"  # Hardcoded user
+
+        if not query:
+            raise HTTPException(status_code=400, detail="Query cannot be empty.")
+
+        # 1. 获取用户画像
+        profile_data = profile_generator.get_user_profile(db_conn, user_id)
+        if "error" in profile_data:
+            raise HTTPException(status_code=404, detail=f"获取用户画像失败: {profile_data['error']}")
+        
+        user_profile_description = profile_data.get("user_profile_description", "")
+
+        # 2. 调用Dify API
+        return await _call_dify_stream(user_id, query, user_profile_description)
+
+    except Exception as e:
+        logger.error(f"直接演示聊天处理失败 (张博帅): {e}\n{traceback.format_exc()}")
+        return JSONResponse(status_code=500, content={"detail": "服务器内部错误，请查看日志。"})
+
+@app.get("/demo/direct-chat/liu", response_class=HTMLResponse)
+async def direct_chat_page_liu(request: Request):
+    """显示一个无需登录的、直接以刘英红身份进行问答的演示页面。"""
+    return templates.TemplateResponse("chat_direct_demo_liu.html", {"request": request})
+
+@app.post("/demo/direct-chat-api/liu")
+async def handle_direct_chat_liu(
+    request: Request,
+    db_conn: mysql.connector.connection.MySQLConnection = Depends(get_db_connection)
+):
+    """处理来自刘英红直接演示页面的聊天请求。"""
+    try:
+        data = await request.json()
+        query = data.get("query")
+        user_id = "liuyinghong"  # Hardcoded user
+
+        if not query:
+            raise HTTPException(status_code=400, detail="Query cannot be empty.")
+
+        # 1. 获取用户画像
+        profile_data = profile_generator.get_user_profile(db_conn, user_id)
+        if "error" in profile_data:
+            raise HTTPException(status_code=404, detail=f"获取用户画像失败: {profile_data['error']}")
+        
+        user_profile_description = profile_data.get("user_profile_description", "")
+
+        # 2. 调用Dify API
+        return await _call_dify_stream(user_id, query, user_profile_description)
+
+    except Exception as e:
+        logger.error(f"直接演示聊天处理失败 (刘英红): {e}\n{traceback.format_exc()}")
+        return JSONResponse(status_code=500, content={"detail": "服务器内部错误，请查看日志。"})
+
 @app.get("/auth/user")
-async def get_current_user():
-    """获取当前用户信息（演示版本）"""
+async def get_current_user_demo_endpoint():
+    """获取当前用户信息（此为演示端点，非SSO认证）"""
     # 在实际环境中，这里应该从JWT token或session中获取用户信息
     return {
         "user_id": "user_001",
@@ -1185,9 +1408,6 @@ async def login_page():
                 <button type="submit" class="btn btn-primary w-100">登录</button>
             </form>
 
-            <div class="text-center mt-3">
-                <small class="text-muted">演示账号: demo_user / demo_pass</small>
-            </div>
         </div>
 
         <script>

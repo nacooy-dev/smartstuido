@@ -11,6 +11,7 @@ mysql-connector-python==8.2.0
 python-multipart==0.0.6
 PyJWT==2.8.0
 itsdangerous==2.1.2
+passlib[bcrypt]
 requests==2.31.0
 
 # 日志和监控

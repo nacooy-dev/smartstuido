@@ -10,9 +10,10 @@ CREATE TABLE users (
     phone VARCHAR(20),
     gender VARCHAR(10),
     birth_date DATE,
+    hashed_password VARCHAR(255) DEFAULT NULL,
     created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
     updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP
-);
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 -- 学生详细信息表
 CREATE TABLE student_profiles (
@@ -26,7 +27,7 @@ CREATE TABLE student_profiles (
     current_semester INT,           -- 当前学期
     academic_status VARCHAR(20) DEFAULT 'active',  -- 学籍状态
     FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
-);
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 -- 学习能力评估表
 CREATE TABLE learning_assessments (
@@ -40,7 +41,7 @@ CREATE TABLE learning_assessments (
     strengths TEXT,                 -- 优势描述
     weaknesses TEXT,                -- 薄弱环节
     FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
-);
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 -- 学习记录表
 CREATE TABLE learning_records (
@@ -55,7 +56,7 @@ CREATE TABLE learning_records (
     performance_score DECIMAL(5,2), -- 表现分数
     difficulty_level VARCHAR(20),   -- 难度等级
     FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
-);
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 -- 兴趣偏好表
 CREATE TABLE user_interests (
@@ -66,7 +67,7 @@ CREATE TABLE user_interests (
     interest_level INT DEFAULT 1,   -- 兴趣程度 1-5
     created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
     FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
-);
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 -- 学习风格偏好表
 CREATE TABLE learning_preferences (
@@ -78,7 +79,7 @@ CREATE TABLE learning_preferences (
     interaction_style VARCHAR(50),  -- 互动风格 (formal/casual/encouraging)
     feedback_preference VARCHAR(50), -- 反馈偏好
     FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
-);
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 -- 个性特征表
 CREATE TABLE personality_traits (
@@ -89,7 +90,7 @@ CREATE TABLE personality_traits (
     confidence_level DECIMAL(3,2),  -- 置信度
     source VARCHAR(100),            -- 数据来源
     FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
-);
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 -- 创建索引以提高查询性能
 CREATE INDEX idx_users_id ON users(id);

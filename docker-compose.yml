@@ -10,8 +10,8 @@ services:
       - DB_HOST=mysql
       - DB_PORT=3306
       - DB_NAME=intelligent_agent_db
-      - DB_USER=root
-      - DB_PASSWORD=rootpassword
+      - DB_USER=nacoolab
+      - DB_PASSWORD=apppassword
       - API_KEY=dify-agent-secret-key-2024
     depends_on:
       mysql:
@@ -28,7 +28,7 @@ services:
     environment:
       - MYSQL_ROOT_PASSWORD=rootpassword
       - MYSQL_DATABASE=intelligent_agent_db
-      - MYSQL_USER=appuser
+      - MYSQL_USER=nacoolab
       - MYSQL_PASSWORD=apppassword
     ports:
       - "3306:3306"
@@ -40,6 +40,7 @@ services:
       test: ["CMD", "mysqladmin", "ping", "-h", "localhost"]
       timeout: 20s
       retries: 10
+    command: --character-set-server=utf8mb4 --collation-server=utf8mb4_unicode_ci
     restart: unless-stopped
     networks:
       - intelligent-agent-network
@@ -57,7 +58,8 @@ services:
 
   # phpMyAdmin（可选，用于数据库管理）
   phpmyadmin:
-    image: phpmyadmin/phpmyadmin
+    # 关键修复：更换为对ARM架构（如Apple M系列芯片）兼容性更好的镜像
+    image: linuxserver/phpmyadmin
     environment:
       - PMA_HOST=mysql
       - PMA_USER=root
