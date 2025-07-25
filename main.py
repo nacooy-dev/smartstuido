@@ -1181,40 +1181,6 @@ async def login_page(request: Request):
 
 # ==================== 智能体对话界面路由 ====================
 
-@app.get("/chat", response_class=HTMLResponse)
-async def chat_interface(request: Request):
-    """智能体对话界面"""
-    return templates.TemplateResponse("chat.html", {"request": request})
-
-@app.post("/chat")
-async def handle_chat(
-    request: Request,
-    db_conn: mysql.connector.connection.MySQLConnection = Depends(get_db_connection),
-    current_user: dict = Depends(get_current_user)
-):
-    """处理来自主聊天界面的请求，此路由受JWT令牌保护。"""
-    try:
-        data = await request.json()
-        query = data.get("query")
-        # 从JWT令牌中获取用户ID，确保安全
-        user_id = current_user.get("user_id")
-
-        if not query:
-            raise HTTPException(status_code=400, detail="Query cannot be empty.")
-
-        # 1. 获取用户画像
-        profile_data = profile_generator.get_user_profile(db_conn, user_id)
-        if "error" in profile_data:
-            raise HTTPException(status_code=404, detail=f"获取用户画像失败: {profile_data['error']}")
-        
-        user_profile_description = profile_data.get("user_profile_description", "")
-
-        # 2. 调用Dify API
-        return await _call_dify_stream(user_id, query, user_profile_description)
-    except Exception as e:
-        logger.error(f"主聊天处理失败: {e}\n{traceback.format_exc()}")
-        return JSONResponse(status_code=500, content={"detail": "服务器内部错误，请查看日志。"})
-
 if __name__ == "__main__":
     import uvicorn
     uvicorn.run(

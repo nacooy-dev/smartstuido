@@ -22,38 +22,35 @@ jobs:
         id: get_version
         run: echo "VERSION=${GITHUB_REF#refs/tags/}" >> $GITHUB_ENV
 
-      - name: Build Docker image
+      - name: Log in to Docker Hub
+        uses: docker/login-action@v3
+        with:
+          username: ${{ secrets.DOCKERHUB_USERNAME }}
+          password: ${{ secrets.DOCKERHUB_TOKEN }}
+
+      - name: Build and push Docker image to Docker Hub
         uses: docker/build-push-action@v5
         with:
           context: .
           file: ./Dockerfile
-          # We don't push to a registry, but load it into the local Docker daemon
+          # Push to Docker Hub and also load into the local Docker daemon for the next step
+          push: true
           load: true
-          tags: intelligent-agent-system:${{ env.VERSION }}
+          tags: |
+            ${{ secrets.DOCKERHUB_USERNAME }}/intelligent-agent-system:${{ env.VERSION }}
+            ${{ secrets.DOCKERHUB_USERNAME }}/intelligent-agent-system:latest
 
       - name: Save Docker image to a .tar file
-        run: docker save intelligent-agent-system:${{ env.VERSION }} | gzip > intelligent-agent-system-${{ env.VERSION }}.tar.gz
+        run: docker save ${{ secrets.DOCKERHUB_USERNAME }}/intelligent-agent-system:${{ env.VERSION }} | gzip > intelligent-agent-system-${{ env.VERSION }}.tar.gz
 
-      - name: Create GitHub Release
-        id: create_release
-        uses: actions/create-release@v1
+      - name: Create GitHub Release and Upload Asset
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        with:
-          tag_name: ${{ github.ref }}
-          release_name: Release ${{ github.ref }}
-          body: |
-            Release of version ${{ env.VERSION }}.
-            See [RELEASE_NOTES.md](https://github.com/${{ github.repository }}/blob/main/RELEASE_NOTES.md) for details.
-          draft: false
-          prerelease: false
-
-      - name: Upload Release Asset (Docker image tarball)
-        uses: actions/upload-release-asset@v1
-        env:
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        with:
-          upload_url: ${{ steps.create_release.outputs.upload_url }}
-          asset_path: ./intelligent-agent-system-${{ env.VERSION }}.tar.gz
-          asset_name: intelligent-agent-system-${{ env.VERSION }}.tar.gz
-          asset_content_type: application/gzip
+        run: |
+          # 使用官方GitHub CLI创建Release并上传打包好的镜像
+          # 它会自动读取RELEASE_NOTES.md中对应版本的内容作为发布说明
+          gh release create ${{ env.VERSION }} \
+            --repo ${{ github.repository }} \
+            --title "Release ${{ env.VERSION }}" \
+            --generate-notes \
+            ./intelligent-agent-system-${{ env.VERSION }}.tar.gz

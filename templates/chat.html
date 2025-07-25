@@ -267,8 +267,8 @@
             const avatarInitial = isUser ? (currentUserDisplay.textContent.charAt(0).toUpperCase() || 'U') : 'A';
             const avatarClass = isUser ? 'user-avatar' : 'bot-avatar';
             
-            const avatarDiv = `<div class="avatar "></div>`;
-            const contentDiv = `<div class="message-content"></div>`;
+            const avatarDiv = `<div class="avatar ${avatarClass}">${avatarInitial}</div>`;
+            const contentDiv = `<div class="message-content">${htmlContent}</div>`;
 
             messageDiv.innerHTML = isUser ? contentDiv + avatarDiv : avatarDiv + contentDiv;
             

@@ -67,4 +67,4 @@ HEALTHCHECK --interval=30s --timeout=30s --start-period=5s --retries=3 \
     CMD curl -f http://localhost:8000/health || exit 1
 
 # 启动命令 - 优先使用main.py，如果不存在则使用demo_api.py
-CMD ["sh", "-c", "if [ -f main.py ]; then uvicorn main:app --host 0.0.0.0 --port 8000; else uvicorn demo_api:app --host 0.0.0.0 --port 8000; fi"]
+CMD ["uvicorn", "main:app", "--host", "0.0.0.0", "--port", "8000"]
