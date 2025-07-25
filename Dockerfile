@@ -1,70 +1,57 @@
-# 智能体个性化学习系统 Docker 配置
-# Multi-stage build for optimized image size
+# 智能体个性化学习系统 - 一体化演示镜像 Docker 配置
 
-# Build stage
-FROM python:3.11-slim as builder
+# Stage 1: Build environment to compile wheels
+FROM python:3.11-slim-bullseye AS builder
 
 # 设置工作目录
 WORKDIR /app
 
-# 安装构建依赖
-RUN apt-get update \
-    && apt-get install -y --no-install-recommends \
-        gcc \
-        default-libmysqlclient-dev \
-        pkg-config \
-        curl \
-    && rm -rf /var/lib/apt/lists/*
+# 安装构建依赖，用于编译bcrypt等C语言扩展
+RUN apt-get update && apt-get install -y --no-install-recommends \
+    build-essential \
+    && apt-get clean && \
+    rm -rf /var/lib/apt/lists/*
 
-# 复制依赖文件
+# 安装构建依赖并创建wheels，以加速最终镜像的构建
 COPY requirements.txt .
+RUN pip wheel --no-cache-dir --wheel-dir /app/wheels -r requirements.txt
 
-# 安装Python依赖到临时目录
-RUN pip install --no-cache-dir --user -r requirements.txt
+# Stage 2: Final production image
+FROM python:3.11-slim-bullseye
 
-# Production stage
-FROM python:3.11-slim
-
-# 设置环境变量
-ENV PYTHONDONTWRITEBYTECODE=1
-ENV PYTHONUNBUFFERED=1
-ENV PATH=/root/.local/bin:$PATH
+# 设置环境变量，防止安装过程中出现交互式提示
+ENV DEBIAN_FRONTEND=noninteractive
 
 # 安装运行时依赖
 RUN apt-get update \
     && apt-get install -y --no-install-recommends \
-        default-libmysqlclient-dev \
+        mysql-server \
         curl \
-    && rm -rf /var/lib/apt/lists/* \
-    && apt-get clean
-
-# 创建非root用户
-RUN useradd --create-home --shell /bin/bash app
+    && apt-get clean && \
+    rm -rf /var/lib/apt/lists/*
 
 # 设置工作目录
 WORKDIR /app
 
-# 从构建阶段复制Python包到app用户目录
-COPY --from=builder --chown=app:app /root/.local /home/app/.local
+# 从构建阶段复制Python wheels并安装
+COPY --from=builder /app/wheels /wheels
+RUN pip install --no-cache-dir --no-index --find-links=/wheels /wheels/*
 
-# 复制应用代码
-COPY --chown=app:app . .
+# 复制整个应用代码到容器中
+COPY . .
 
-# 创建必要目录
-RUN mkdir -p logs static templates public uploads && chown -R app:app logs static templates public uploads
+# 使入口脚本可执行
+RUN chmod +x /app/entrypoint.sh
 
-# 设置PATH环境变量
-ENV PATH=/home/app/.local/bin:$PATH
-
-# 切换到非root用户
-USER app
-
-# 暴露端口
+# 暴露应用运行的端口
 EXPOSE 8000
 
 # 健康检查
 HEALTHCHECK --interval=30s --timeout=30s --start-period=5s --retries=3 \
     CMD curl -f http://localhost:8000/health || exit 1
 
-# 启动命令 - 优先使用main.py，如果不存在则使用demo_api.py
+# 设置入口脚本，在容器启动时运行
+ENTRYPOINT ["/app/entrypoint.sh"]
+
+# 默认启动命令，传递给入口脚本
 CMD ["uvicorn", "main:app", "--host", "0.0.0.0", "--port", "8000"]
