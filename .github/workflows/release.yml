@@ -3,7 +3,7 @@ name: Release and Package Application
 on:
   push:
     tags:
-      - 'v*.*.*' # Triggers the workflow on version tags like v1.3.5
+      - 'v*.*.*' # Triggers the workflow on version tags like v1.3.7
 
 jobs:
   build-and-package:
@@ -33,7 +33,7 @@ jobs:
           tags: intelligent-agent-system:${{ env.VERSION }}
 
       - name: Save Docker image to a .tar file
-        run: docker save intelligent-agent-system:${{ env.VERSION }} | gzip > intelligent-agent-system-${{ env.VERSION }}.tar.gz
+        run: docker save intelligent-agent-system:${{ env.VERSION }} > intelligent-agent-system-${{ env.VERSION }}.tar
 
       - name: Create GitHub Release and Upload Asset
         env:
@@ -44,4 +44,4 @@ jobs:
             --repo ${{ github.repository }} \
             --title "Release ${{ env.VERSION }}" \
             --generate-notes \
-            ./intelligent-agent-system-${{ env.VERSION }}.tar.gz
+            ./intelligent-agent-system-${{ env.VERSION }}.tar
