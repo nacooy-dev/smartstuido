@@ -1,0 +1,84 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <title>系统管理后台</title>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <style>
+        body {
+            font-family: Arial, sans-serif;
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            min-height: 100vh;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            margin: 0;
+        }
+        .admin-card {
+            background: white;
+            border-radius: 15px;
+            padding: 40px;
+            box-shadow: 0 10px 30px rgba(0,0,0,0.2);
+            max-width: 600px;
+            width: 100%;
+            text-align: center;
+        }
+        .btn {
+            display: inline-block;
+            padding: 15px 25px;
+            margin: 10px;
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            color: white;
+            text-decoration: none;
+            border-radius: 10px;
+            font-size: 14px;
+            transition: all 0.3s;
+            min-width: 150px;
+        }
+        .btn:hover {
+            transform: translateY(-2px);
+            box-shadow: 0 5px 15px rgba(0,0,0,0.2);
+        }
+        .btn-grid {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+            gap: 15px;
+            margin: 30px 0;
+        }
+        .back-link {
+            margin-top: 30px;
+            padding-top: 20px;
+            border-top: 1px solid #eee;
+        }
+        .back-link a {
+            color: #666;
+            text-decoration: none;
+            font-size: 14px;
+        }
+        .back-link a:hover {
+            color: #333;
+        }
+    </style>
+</head>
+<body>
+    <div class="admin-card">
+        <h1>🔧 系统管理后台</h1>
+        <p style="color: #666; margin-bottom: 30px;">智能体个性化学习系统管理控制台</p>
+        <div class="btn-grid">
+            <a href="/config" class="btn">📱 配置界面</a>
+            <a href="/docs" class="btn">📚 API文档</a>
+            <a href="/health" class="btn">🔍 健康检查</a>
+            <a href="/dify-test" class="btn">🤖 Dify功能测试</a>
+            <a href="/admin/logout" class="btn">🚪 退出登录</a>
+        </div>
+
+        <div class="back-link">
+            <a href="/">← 返回学生工具</a>
+        </div>
+
+        <div style="margin-top: 20px; color: #999; font-size: 12px;">
+            系统管理 v{{ version }} | NacooLab
+        </div>
+    </div>
+</body>
+</html>

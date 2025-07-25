@@ -1,0 +1,59 @@
+name: Release and Package Application
+
+on:
+  push:
+    tags:
+      - 'v*.*.*' # Triggers the workflow on version tags like v1.3.5
+
+jobs:
+  build-and-package:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write # Required to create a release and upload assets
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@v3
+
+      - name: Get the version from tag
+        id: get_version
+        run: echo "VERSION=${GITHUB_REF#refs/tags/}" >> $GITHUB_ENV
+
+      - name: Build Docker image
+        uses: docker/build-push-action@v5
+        with:
+          context: .
+          file: ./Dockerfile
+          # We don't push to a registry, but load it into the local Docker daemon
+          load: true
+          tags: intelligent-agent-system:${{ env.VERSION }}
+
+      - name: Save Docker image to a .tar file
+        run: docker save intelligent-agent-system:${{ env.VERSION }} | gzip > intelligent-agent-system-${{ env.VERSION }}.tar.gz
+
+      - name: Create GitHub Release
+        id: create_release
+        uses: actions/create-release@v1
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        with:
+          tag_name: ${{ github.ref }}
+          release_name: Release ${{ github.ref }}
+          body: |
+            Release of version ${{ env.VERSION }}.
+            See [RELEASE_NOTES.md](https://github.com/${{ github.repository }}/blob/main/RELEASE_NOTES.md) for details.
+          draft: false
+          prerelease: false
+
+      - name: Upload Release Asset (Docker image tarball)
+        uses: actions/upload-release-asset@v1
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        with:
+          upload_url: ${{ steps.create_release.outputs.upload_url }}
+          asset_path: ./intelligent-agent-system-${{ env.VERSION }}.tar.gz
+          asset_name: intelligent-agent-system-${{ env.VERSION }}.tar.gz
+          asset_content_type: application/gzip

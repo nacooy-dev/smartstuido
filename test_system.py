@@ -61,15 +61,15 @@ class SystemTester:
             return False
     
     def test_root_endpoint(self) -> bool:
-        """测试根端点"""
+        """测试根端点 (欢迎页面)"""
         try:
             response = requests.get(f"{self.base_url}/", timeout=10)
-            if response.status_code == 200:
-                data = response.json()
-                print(f"   API版本: {data.get('version')}")
-                print(f"   服务状态: {data.get('status')}")
+            if response.status_code == 200 and 'text/html' in response.headers.get('content-type', ''):
+                print(f"   ✅ 欢迎页面返回成功 (HTTP 200, HTML)")
                 return True
-            return False
+            else:
+                print(f"   ❌ 欢迎页面测试失败，返回状态码: {response.status_code}, Content-Type: {response.headers.get('content-type')}")
+                return False
         except Exception as e:
             print(f"   根端点测试失败: {e}")
             return False

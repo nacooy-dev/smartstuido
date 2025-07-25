@@ -1,0 +1,71 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <title>演示环境 - 学生学情分析工具</title>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <style>
+        body {
+            font-family: Arial, sans-serif;
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            min-height: 100vh;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            margin: 0;
+        }
+        .welcome-card {
+            background: white;
+            border-radius: 15px;
+            padding: 40px;
+            box-shadow: 0 10px 30px rgba(0,0,0,0.2);
+            max-width: 800px;
+            width: 90%;
+            text-align: center;
+        }
+        .welcome-card h1 {
+            font-size: 2rem;
+            margin-bottom: 1rem;
+        }
+        .btn {
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            padding: 15px 20px;
+            margin: 10px;
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            color: white;
+            text-decoration: none;
+            border-radius: 10px;
+            font-size: 16px;
+            transition: all 0.3s;
+            text-align: center;
+        }
+        .btn-grid {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+            gap: 15px;
+            margin-top: 2rem;
+        }
+        .btn:hover {
+            transform: translateY(-2px);
+            box-shadow: 0 5px 15px rgba(0,0,0,0.2);
+        }
+    </style>
+</head>
+<body>
+    <div class="welcome-card">
+        <h1>🧪 演示环境</h1>
+        <p style="color: #666; margin-bottom: 30px;">欢迎来到演示环境。这里提供了多种测试模式，以方便您快速验证系统功能。</p>
+        <div class="btn-grid">
+            <a href="/demo/login" class="btn">交互式登录演示</a>
+            <a href="/demo/direct-chat" class="btn" style="background: linear-gradient(135deg, #ff9966, #ff5e62);">直通车 (李晓明)</a>
+            <a href="/demo/direct-chat/zhang" class="btn" style="background: linear-gradient(135deg, #ff9966, #ff5e62);">直通车 (张博帅)</a>
+            <a href="/demo/direct-chat/liu" class="btn" style="background: linear-gradient(135deg, #ff9966, #ff5e62);">直通车 (刘英红)</a>
+        </div>
+        <div style="margin-top: 30px; color: #999; font-size: 12px;">
+            版本 v{{ version }} | NacooLab
+        </div>
+    </div>
+</body>
+</html>

@@ -26,7 +26,7 @@ from starlette.exceptions import HTTPException as StarletteHTTPException
 from itsdangerous import URLSafeTimedSerializer, SignatureExpired, BadTimeSignature
 
 # 导入身份认证模块
-from auth_integration import get_current_user, get_optional_user, require_roles
+from auth_integration import get_current_user, get_optional_user, require_roles, create_access_token
 
 # 导入本地认证模块 (用于演示)
 import auth_local
@@ -54,7 +54,7 @@ def get_serializer():
 app = FastAPI(
     title="智能体个性化学习系统API",
     description="为Dify智能体提供用户画像查询服务，支持统一身份认证和多维度用户信息整合",
-    version="1.0.0",
+    version="1.3.5",
     docs_url="/docs",
     redoc_url="/redoc"
 )
@@ -71,7 +71,6 @@ app.add_middleware(
 # 创建必要的目录
 os.makedirs("static", exist_ok=True)
 os.makedirs("templates", exist_ok=True)
-os.makedirs("public", exist_ok=True)
 
 # 静态文件和模板配置
 app.mount("/static", StaticFiles(directory="static"), name="static")
@@ -516,65 +515,13 @@ async def _call_dify_stream(user_id: str, query: str, user_profile_description: 
 
 @app.get("/", response_class=HTMLResponse)
 async def root():
-    """学生学情分析工具 - 主页面重定向到登录"""
-    return HTMLResponse(content="""
-    <html>
-    <head>
-        <title>学生学情分析工具</title>
-        <meta charset="UTF-8">
-        <meta name="viewport" content="width=device-width, initial-scale=1.0">
-        <style>
-            body {
-                font-family: Arial, sans-serif;
-                background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
-                min-height: 100vh;
-                display: flex;
-                align-items: center;
-                justify-content: center;
-                margin: 0;
-            }
-            .welcome-card {
-                background: white;
-                border-radius: 15px;
-                padding: 40px;
-                box-shadow: 0 10px 30px rgba(0,0,0,0.2);
-                max-width: 500px;
-                width: 100%;
-                text-align: center;
-            }
-            .btn {
-                display: inline-block;
-                padding: 15px 30px;
-                margin: 10px;
-                background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
-                color: white;
-                text-decoration: none;
-                border-radius: 25px;
-                font-size: 16px;
-                transition: all 0.3s;
-            }
-            .btn:hover {
-                transform: translateY(-2px);
-                box-shadow: 0 5px 15px rgba(0,0,0,0.2);
-            }
-        </style>
-    </head>
-    <body>
-        <div class="welcome-card">
-            <h1>📚 学生学情分析工具</h1>
-            <p style="color: #666; margin-bottom: 30px;">
-                基于个人学习情况提供智能化分析和指导建议
-            </p>
+    """生产环境根路径。未来将重定向到SSO，当前重定向到本地登录页面。"""
+    return RedirectResponse(url="/login")
 
-            <a href="/login" class="btn">🚀 开始使用</a>
-
-            <div style="margin-top: 20px; color: #999; font-size: 12px;">
-                版本 v1.2.0 | NacooLab
-            </div>
-        </div>
-    </body>
-    </html>
-    """)
+@app.get("/demo", response_class=HTMLResponse)
+async def demo_root(request: Request):
+    """演示环境欢迎页面，提供所有演示功能的入口。"""
+    return templates.TemplateResponse("welcome_demo.html", {"request": request, "version": "1.3.5"})
 
 @app.get('/favicon.ico', include_in_schema=False)
 async def favicon():
@@ -590,7 +537,7 @@ async def health_check(db_conn: mysql.connector.connection.MySQLConnection = Dep
         "status": "healthy",
         "timestamp": datetime.now().isoformat(),
         "database": db_status,
-        "version": "1.0.0"
+        "version": "1.3.5"
     }
 
 @app.get("/get_user_profile")
@@ -602,16 +549,6 @@ async def get_user_profile(
 ):
     """
     获取用户画像信息（API Key认证方式，用于Dify调用）
-    """
-    """
-    获取用户画像信息
-
-    Args:
-        user_id: 用户ID（来自统一身份认证系统）
-        include_raw_data: 是否包含原始数据（默认False，仅返回格式化描述）
-
-    Returns:
-        用户画像描述和相关信息
     """
     try:
         logger.info(f"正在查询用户画像: {user_id}")
@@ -940,134 +877,12 @@ async def save_config(request: Request, user: dict = Depends(require_admin_login
 @app.get("/admin", response_class=HTMLResponse)
 async def admin_dashboard(user: dict = Depends(require_admin_login)):
     """系统管理后台"""
-    return HTMLResponse(content="""
-    <html>
-    <head>
-        <title>系统管理后台</title>
-        <meta charset="UTF-8">
-        <meta name="viewport" content="width=device-width, initial-scale=1.0">
-        <style>
-            body {
-                font-family: Arial, sans-serif;
-                background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
-                min-height: 100vh;
-                display: flex;
-                align-items: center;
-                justify-content: center;
-                margin: 0;
-            }
-            .admin-card {
-                background: white;
-                border-radius: 15px;
-                padding: 40px;
-                box-shadow: 0 10px 30px rgba(0,0,0,0.2);
-                max-width: 600px;
-                width: 100%;
-                text-align: center;
-            }
-            .btn {
-                display: inline-block;
-                padding: 15px 25px;
-                margin: 10px;
-                background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
-                color: white;
-                text-decoration: none;
-                border-radius: 10px;
-                font-size: 14px;
-                transition: all 0.3s;
-                min-width: 150px;
-            }
-            .btn:hover {
-                transform: translateY(-2px);
-                box-shadow: 0 5px 15px rgba(0,0,0,0.2);
-            }
-            .btn-grid {
-                display: grid;
-                grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
-                gap: 15px;
-                margin: 30px 0;
-            }
-            .back-link {
-                margin-top: 30px;
-                padding-top: 20px;
-                border-top: 1px solid #eee;
-            }
-            .back-link a {
-                color: #666;
-                text-decoration: none;
-                font-size: 14px;
-            }
-            .back-link a:hover {
-                color: #333;
-            }
-        </style>
-    </head>
-    <body>
-        <div class="admin-card">
-            <h1>🔧 系统管理后台</h1>
-            <p style="color: #666; margin-bottom: 30px;">
-                智能体个性化学习系统管理控制台
-            </p>
-
-            <div class="btn-grid">
-                <a href="/config" class="btn">📱 配置界面</a>
-                <a href="/docs" class="btn">📚 API文档</a>
-                <a href="/health" class="btn">🔍 健康检查</a>
-                <a href="/dify-test" class="btn">🤖 Dify功能测试</a>
-                <a href="/admin/logout" class="btn">🚪 退出登录</a>
-            </div>
-
-            <div class="back-link">
-                <a href="/">← 返回学生工具</a>
-            </div>
-
-            <div style="margin-top: 20px; color: #999; font-size: 12px;">
-                系统管理 v1.2.0 | NacooLab
-            </div>
-        </div>
-    </body>
-    </html>
-    """)
+    return templates.TemplateResponse("admin_dashboard.html", {"request": request, "version": "1.3.5"})
 
 @app.get("/admin/login", response_class=HTMLResponse)
-async def admin_login_page(error: Optional[str] = None):
+async def admin_login_page(request: Request, error: Optional[str] = None):
     """显示管理员登录页面"""
-    error_message = ""
-    if error:
-        error_message = '<div class="alert alert-danger mt-3">用户名或密码错误。</div>'
-
-    return HTMLResponse(content=f"""
-    <html>
-    <head>
-        <title>管理员登录</title>
-        <meta charset="UTF-8">
-        <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.1.3/dist/css/bootstrap.min.css" rel="stylesheet">
-        <style>
-            body {{ background: linear-gradient(135deg, #667eea 0%, #764ba2 100%); display: flex; align-items: center; justify-content: center; min-height: 100vh; }}
-            .login-card {{ background: white; border-radius: 15px; padding: 40px; box-shadow: 0 10px 30px rgba(0,0,0,0.2); max-width: 400px; width: 100%; }}
-        </style>
-    </head>
-    <body>
-        <div class="login-card">
-            <div class="text-center mb-4">
-                <h2>🔧 系统管理后台登录</h2>
-            </div>
-            {error_message}
-            <form method="post">
-                <div class="mb-3">
-                    <label for="username" class="form-label">用户名</label>
-                    <input type="text" class="form-control" id="username" name="username" required>
-                </div>
-                <div class="mb-3">
-                    <label for="password" class="form-label">密码</label>
-                    <input type="password" class="form-control" id="password" name="password" required>
-                </div>
-                <button type="submit" class="btn btn-primary w-100">登录</button>
-            </form>
-        </div>
-    </body>
-    </html>
-    """)
+    return templates.TemplateResponse("admin_login.html", {"request": request, "error": error})
 
 @app.post("/admin/login")
 async def handle_admin_login(username: str = Form(...), password: str = Form(...), serializer: URLSafeTimedSerializer = Depends(get_serializer)):
@@ -1345,460 +1160,60 @@ async def get_current_user_demo_endpoint():
     }
 
 @app.post("/auth/login")
-async def login(username: str, password: str):
-    """用户登录（演示版本）"""
-    # 在实际环境中，这里应该验证用户凭据
-    if username and password:
-        return {
-            "success": True,
-            "user_id": "user_001",
-            "username": username,
-            "token": "demo-jwt-token",
-            "message": "登录成功"
-        }
-    else:
+async def login_for_access_token(
+    username: str = Form(...),
+    password: str = Form(...),
+    db_conn: mysql.connector.connection.MySQLConnection = Depends(get_db_connection)
+):
+    """处理正式用户的登录请求，验证成功后返回JWT令牌。"""
+    user = auth_local.authenticate_user(db_conn, username, password)
+    if not user:
         raise HTTPException(status_code=401, detail="用户名或密码错误")
+    
+    user_info_for_token = {"user_id": user["id"], "username": user["username"], "real_name": user["real_name"], "roles": ["student"]}
+    access_token = create_access_token(user_info_for_token)
+    return {"token": access_token, "user_id": user["id"]}
 
 @app.get("/login", response_class=HTMLResponse)
-async def login_page():
+async def login_page(request: Request):
     """学生登录页面"""
-    return HTMLResponse(content="""
-    <html>
-    <head>
-        <title>学生登录 - 学生学情分析工具</title>
-        <meta charset="UTF-8">
-        <meta name="viewport" content="width=device-width, initial-scale=1.0">
-        <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.1.3/dist/css/bootstrap.min.css" rel="stylesheet">
-        <style>
-            body {
-                background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
-                min-height: 100vh;
-                display: flex;
-                align-items: center;
-                justify-content: center;
-            }
-            .login-card {
-                background: white;
-                border-radius: 15px;
-                padding: 40px;
-                box-shadow: 0 10px 30px rgba(0,0,0,0.2);
-                max-width: 400px;
-                width: 100%;
-            }
-        </style>
-    </head>
-    <body>
-        <div class="login-card">
-            <div class="text-center mb-4">
-                <h2>📚 学生学情分析工具</h2>
-                <p class="text-muted">请登录以获取个性化学习分析</p>
-            </div>
-
-            <form id="loginForm">
-                <div class="mb-3">
-                    <label for="username" class="form-label">用户名</label>
-                    <input type="text" class="form-control" id="username" value="demo_user" required>
-                </div>
-
-                <div class="mb-3">
-                    <label for="password" class="form-label">密码</label>
-                    <input type="password" class="form-control" id="password" value="demo_pass" required>
-                </div>
-
-                <button type="submit" class="btn btn-primary w-100">登录</button>
-            </form>
-
-        </div>
-
-        <script>
-            document.getElementById('loginForm').addEventListener('submit', async (e) => {
-                e.preventDefault();
-
-                const username = document.getElementById('username').value;
-                const password = document.getElementById('password').value;
-
-                try {
-                    const response = await fetch('/auth/login', {
-                        method: 'POST',
-                        headers: {
-                            'Content-Type': 'application/x-www-form-urlencoded',
-                        },
-                        body: `username=${encodeURIComponent(username)}&password=${encodeURIComponent(password)}`
-                    });
-
-                    if (response.ok) {
-                        const data = await response.json();
-                        localStorage.setItem('user_token', data.token);
-                        localStorage.setItem('user_id', data.user_id);
-                        window.location.href = '/chat';
-                    } else {
-                        alert('登录失败，请检查用户名和密码');
-                    }
-                } catch (error) {
-                    alert('登录过程中发生错误');
-                }
-            });
-        </script>
-    </body>
-    </html>
-    """)
+    return templates.TemplateResponse("login.html", {"request": request})
 
 # ==================== 智能体对话界面路由 ====================
 
 @app.get("/chat", response_class=HTMLResponse)
 async def chat_interface(request: Request):
     """智能体对话界面"""
-    # 读取Dify配置
-    dify_config = {}
+    return templates.TemplateResponse("chat.html", {"request": request})
+
+@app.post("/chat")
+async def handle_chat(
+    request: Request,
+    db_conn: mysql.connector.connection.MySQLConnection = Depends(get_db_connection),
+    current_user: dict = Depends(get_current_user)
+):
+    """处理来自主聊天界面的请求，此路由受JWT令牌保护。"""
     try:
-        with open("dify_config.json", "r", encoding="utf-8") as f:
-            dify_config = json.load(f)
-    except (FileNotFoundError, json.JSONDecodeError):
-        dify_config = {
-            "api_url": "",
-            "api_key": "",
-            "app_id": "",
-            "workflow_enabled": False
-        }
+        data = await request.json()
+        query = data.get("query")
+        # 从JWT令牌中获取用户ID，确保安全
+        user_id = current_user.get("user_id")
 
-    # 获取用户ID (在实际环境中，这应该从认证系统获取)
-    user_id = "user_001"  # 演示用户ID，实际应该从session或JWT获取
+        if not query:
+            raise HTTPException(status_code=400, detail="Query cannot be empty.")
 
-    return HTMLResponse(content=f"""
-    <html>
-    <head>
-        <title>学情分析对话 - 学生学情分析工具</title>
-        <meta charset="UTF-8">
-        <meta name="viewport" content="width=device-width, initial-scale=1.0">
-        <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.1.3/dist/css/bootstrap.min.css" rel="stylesheet">
-        <link href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.7.2/font/bootstrap-icons.css" rel="stylesheet">
-        <style>
-            body {{
-                font-family: Arial, sans-serif;
-                background-color: #f8f9fa;
-                margin: 0;
-                padding: 0;
-                height: 100vh;
-                display: flex;
-                flex-direction: column;
-            }}
-            .header {{
-                background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
-                color: white;
-                padding: 15px;
-                text-align: center;
-            }}
-            .chat-container {{
-                flex: 1;
-                display: flex;
-                flex-direction: column;
-                max-width: 800px;
-                margin: 0 auto;
-                padding: 20px;
-                width: 100%;
-            }}
-            .messages {{
-                flex: 1;
-                overflow-y: auto;
-                margin-bottom: 20px;
-                padding: 15px;
-                background-color: white;
-                border-radius: 10px;
-                box-shadow: 0 2px 10px rgba(0,0,0,0.1);
-            }}
-            .message {{
-                margin-bottom: 15px;
-                padding: 10px 15px;
-                border-radius: 18px;
-                max-width: 80%;
-                word-wrap: break-word;
-            }}
-            .user-message {{
-                background-color: #e3f2fd;
-                margin-left: auto;
-                border-bottom-right-radius: 5px;
-            }}
-            .bot-message {{
-                background-color: #f1f1f1;
-                margin-right: auto;
-                border-bottom-left-radius: 5px;
-            }}
-            .input-area {{
-                display: flex;
-                gap: 10px;
-            }}
-            .input-area input {{
-                flex: 1;
-                padding: 12px;
-                border: 1px solid #ddd;
-                border-radius: 25px;
-                outline: none;
-            }}
-            .input-area button {{
-                background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
-                color: white;
-                border: none;
-                border-radius: 25px;
-                padding: 0 20px;
-                cursor: pointer;
-            }}
-            .input-area button:hover {{
-                opacity: 0.9;
-            }}
-            .user-info {{
-                text-align: right;
-                margin-bottom: 10px;
-                font-size: 0.9em;
-                color: #666;
-            }}
-            .loading {{
-                display: none;
-                text-align: center;
-                margin: 10px 0;
-            }}
-            .dot-flashing {{
-                display: inline-block;
-                width: 10px;
-                height: 10px;
-                border-radius: 5px;
-                background-color: #764ba2;
-                animation: dot-flashing 1s infinite linear alternate;
-                animation-delay: 0.5s;
-            }}
-            .dot-flashing::before, .dot-flashing::after {{
-                content: '';
-                display: inline-block;
-                position: absolute;
-                top: 0;
-                width: 10px;
-                height: 10px;
-                border-radius: 5px;
-                background-color: #764ba2;
-                animation: dot-flashing 1s infinite alternate;
-            }}
-            .dot-flashing::before {{
-                left: -15px;
-                animation-delay: 0s;
-            }}
-            .dot-flashing::after {{
-                left: 15px;
-                animation-delay: 1s;
-            }}
-            @keyframes dot-flashing {{
-                0% {{ background-color: #764ba2; }}
-                50%, 100% {{ background-color: #e3e3e3; }}
-            }}
-        </style>
-    </head>
-    <body>
-        <div class="header">
-            <h2>📚 学生学情分析工具</h2>
-            <p>基于您的学习情况提供个性化分析和指导</p>
-        </div>
+        # 1. 获取用户画像
+        profile_data = profile_generator.get_user_profile(db_conn, user_id)
+        if "error" in profile_data:
+            raise HTTPException(status_code=404, detail=f"获取用户画像失败: {profile_data['error']}")
+        
+        user_profile_description = profile_data.get("user_profile_description", "")
 
-        <div class="chat-container">
-            <div class="user-info">
-                <span>当前用户: <strong id="current-user">{user_id}</strong></span>
-            </div>
-
-            <div class="messages" id="messages">
-                <div class="message bot-message">
-                    您好！我是您的学情分析助手。我会根据您的学习情况提供个性化的分析和建议。请问有什么可以帮助您的？
-                </div>
-            </div>
-
-            <div class="loading" id="loading">
-                <div class="dot-flashing"></div>
-            </div>
-
-            <div class="input-area">
-                <input type="text" id="user-input" placeholder="请输入您的问题..." />
-                <button id="send-button">
-                    <i class="bi bi-send"></i> 发送
-                </button>
-            </div>
-        </div>
-
-        <script>
-            // 配置信息
-            const config = {{
-                difyApiUrl: "{dify_config.get('api_url', '')}",
-                difyApiKey: "{dify_config.get('api_key', '')}",
-                difyAppId: "{dify_config.get('app_id', '')}",
-                userId: localStorage.getItem('user_id') || "{user_id}",
-                apiEndpoint: "/get_user_profile"
-            }};
-
-            // 检查用户是否已登录
-            function checkLogin() {{
-                const token = localStorage.getItem('user_token');
-                if (!token) {{
-                    // 未登录，重定向到登录页面
-                    window.location.href = '/login';
-                    return false;
-                }}
-                return true;
-            }}
-
-            // DOM元素
-            const messagesContainer = document.getElementById('messages');
-            const userInput = document.getElementById('user-input');
-            const sendButton = document.getElementById('send-button');
-            const loadingIndicator = document.getElementById('loading');
-
-            // 会话ID
-            let conversationId = null;
-
-            // 添加消息到聊天界面
-            function addMessage(content, isUser) {{
-                const messageDiv = document.createElement('div');
-                messageDiv.className = `message ${{isUser ? 'user-message' : 'bot-message'}}`;
-                messageDiv.textContent = content;
-                messagesContainer.appendChild(messageDiv);
-                messagesContainer.scrollTop = messagesContainer.scrollHeight;
-            }}
-
-            // 显示加载指示器
-            function showLoading(show) {{
-                loadingIndicator.style.display = show ? 'block' : 'none';
-            }}
-
-            // 发送消息到Dify
-            async function sendMessageToDify(message) {{
-                if (!config.difyApiUrl || !config.difyApiKey) {{
-                    addMessage("错误: Dify配置不完整。请先完成配置。", false);
-                    return;
-                }}
-
-                try {{
-                    showLoading(true);
-
-                    // 获取用户画像
-                    const userProfile = await fetchUserProfile(config.userId);
-
-                    // 构建请求体
-                    const requestBody = {{
-                        inputs: {{}},
-                        query: message,
-                        response_mode: "streaming",
-                        conversation_id: conversationId,
-                        user: config.userId,
-                        user_profile: userProfile
-                    }};
-
-                    // 发送请求到Dify
-                    const response = await fetch(`${{config.difyApiUrl}}/chat-messages`, {{
-                        method: 'POST',
-                        headers: {{
-                            'Content-Type': 'application/json',
-                            'Authorization': `Bearer ${{config.difyApiKey}}`
-                        }},
-                        body: JSON.stringify(requestBody)
-                    }});
-
-                    if (!response.ok) {{
-                        throw new Error(`Dify API错误: ${{response.status}}`);
-                    }}
-
-                    const reader = response.body.getReader();
-                    const decoder = new TextDecoder();
-                    let botResponse = "";
-
-                    // 处理流式响应
-                    while (true) {{
-                        const {{done, value}} = await reader.read();
-                        if (done) break;
-
-                        const chunk = decoder.decode(value, {{stream: true}});
-                        const lines = chunk.split('\\n').filter(line => line.trim() !== '');
-
-                        for (const line of lines) {{
-                            if (line.startsWith('data:')) {{
-                                const data = JSON.parse(line.substring(5));
-
-                                if (data.event === 'message') {{
-                                    botResponse += data.answer || '';
-                                    // 更新消息显示
-                                    const botMessageDiv = document.querySelector('.bot-message:last-child');
-                                    if (botMessageDiv) {{
-                                        botMessageDiv.textContent = botResponse;
-                                    }} else {{
-                                        addMessage(botResponse, false);
-                                    }}
-                                }}
-
-                                if (data.conversation_id) {{
-                                    conversationId = data.conversation_id;
-                                }}
-                            }}
-                        }}
-                    }}
-
-                    if (!botResponse) {{
-                        addMessage("抱歉，我无法处理您的请求。", false);
-                    }}
-
-                }} catch (error) {{
-                    console.error("Error:", error);
-                    addMessage(`发生错误: ${{error.message}}`, false);
-                }} finally {{
-                    showLoading(false);
-                }}
-            }}
-
-            // 获取用户画像
-            async function fetchUserProfile(userId) {{
-                try {{
-                    const response = await fetch(`${{config.apiEndpoint}}?user_id=${{userId}}`, {{
-                        headers: {{
-                            'X-API-Key': 'dify-agent-secret-key-2024'
-                        }}
-                    }});
-
-                    if (!response.ok) {{
-                        throw new Error(`API错误: ${{response.status}}`);
-                    }}
-
-                    const data = await response.json();
-                    return data;
-                }} catch (error) {{
-                    console.error("获取用户画像失败:", error);
-                    return null;
-                }}
-            }}
-
-            // 发送消息
-            function sendMessage() {{
-                const message = userInput.value.trim();
-                if (!message) return;
-
-                addMessage(message, true);
-                userInput.value = '';
-
-                sendMessageToDify(message);
-            }}
-
-            // 事件监听
-            sendButton.addEventListener('click', sendMessage);
-            userInput.addEventListener('keypress', (e) => {{
-                if (e.key === 'Enter') sendMessage();
-            }});
-
-            // 初始化
-            document.addEventListener('DOMContentLoaded', () => {{
-                if (checkLogin()) {{
-                    userInput.focus();
-                    // 更新用户显示
-                    const userId = localStorage.getItem('user_id');
-                    if (userId) {{
-                        document.getElementById('current-user').textContent = userId;
-                    }}
-                }}
-            }});
-        </script>
-    </body>
-    </html>
-    """)
+        # 2. 调用Dify API
+        return await _call_dify_stream(user_id, query, user_profile_description)
+    except Exception as e:
+        logger.error(f"主聊天处理失败: {e}\n{traceback.format_exc()}")
+        return JSONResponse(status_code=500, content={"detail": "服务器内部错误，请查看日志。"})
 
 if __name__ == "__main__":
     import uvicorn
