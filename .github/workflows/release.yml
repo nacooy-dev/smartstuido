@@ -20,7 +20,7 @@ jobs:
 
       - name: Get the version from tag
         id: get_version
-        run: echo "VERSION=${GITHUB_REF#refs/tags/}" >> 
+        run: echo "VERSION=${GITHUB_REF#refs/tags/}" >> $GITHUB_ENV
 
       - name: Build Docker image
         uses: docker/build-push-action@v5
