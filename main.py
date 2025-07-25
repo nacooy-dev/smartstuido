@@ -54,7 +54,7 @@ def get_serializer():
 app = FastAPI(
     title="智能体个性化学习系统API",
     description="为Dify智能体提供用户画像查询服务，支持统一身份认证和多维度用户信息整合",
-    version="1.3.5",
+    version="1.3.6",
     docs_url="/docs",
     redoc_url="/redoc"
 )
@@ -115,7 +115,7 @@ class DatabaseManager:
                 self._pool = pooling.MySQLConnectionPool(
                     pool_name="smartstudio_pool",
                     pool_size=10,  # 根据您的负载调整
-                    password=os.getenv("DB_PASSWORD") or "password",
+                    password=os.getenv("DB_PASSWORD", ""), # 关键修复：默认密码为空字符串，以匹配容器内MySQL的默认配置
                     charset='utf8mb4',
                     collation='utf8mb4_unicode_ci', # 关键修复：确保连接会话的编码与数据库一致，解决中文乱码问题
                     pool_reset_session=True, # 关键修复：防止从连接池中获取到过期的连接，提高稳定性
@@ -521,7 +521,7 @@ async def root():
 @app.get("/demo", response_class=HTMLResponse)
 async def demo_root(request: Request):
     """演示环境欢迎页面，提供所有演示功能的入口。"""
-    return templates.TemplateResponse("welcome_demo.html", {"request": request, "version": "1.3.5"})
+    return templates.TemplateResponse("welcome_demo.html", {"request": request, "version": "1.3.6"})
 
 @app.get('/favicon.ico', include_in_schema=False)
 async def favicon():
@@ -537,7 +537,7 @@ async def health_check(db_conn: mysql.connector.connection.MySQLConnection = Dep
         "status": "healthy",
         "timestamp": datetime.now().isoformat(),
         "database": db_status,
-        "version": "1.3.5"
+        "version": "1.3.6"
     }
 
 @app.get("/get_user_profile")
@@ -877,7 +877,7 @@ async def save_config(request: Request, user: dict = Depends(require_admin_login
 @app.get("/admin", response_class=HTMLResponse)
 async def admin_dashboard(user: dict = Depends(require_admin_login)):
     """系统管理后台"""
-    return templates.TemplateResponse("admin_dashboard.html", {"request": request, "version": "1.3.5"})
+    return templates.TemplateResponse("admin_dashboard.html", {"request": request, "version": "1.3.6"})
 
 @app.get("/admin/login", response_class=HTMLResponse)
 async def admin_login_page(request: Request, error: Optional[str] = None):
@@ -1158,26 +1158,6 @@ async def get_current_user_demo_endpoint():
         "authenticated": True,
         "timestamp": datetime.now().isoformat()
     }
-
-@app.post("/auth/login")
-async def login_for_access_token(
-    username: str = Form(...),
-    password: str = Form(...),
-    db_conn: mysql.connector.connection.MySQLConnection = Depends(get_db_connection)
-):
-    """处理正式用户的登录请求，验证成功后返回JWT令牌。"""
-    user = auth_local.authenticate_user(db_conn, username, password)
-    if not user:
-        raise HTTPException(status_code=401, detail="用户名或密码错误")
-    
-    user_info_for_token = {"user_id": user["id"], "username": user["username"], "real_name": user["real_name"], "roles": ["student"]}
-    access_token = create_access_token(user_info_for_token)
-    return {"token": access_token, "user_id": user["id"]}
-
-@app.get("/login", response_class=HTMLResponse)
-async def login_page(request: Request):
-    """学生登录页面"""
-    return templates.TemplateResponse("login.html", {"request": request})
 
 # ==================== 智能体对话界面路由 ====================
 
