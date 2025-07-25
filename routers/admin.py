@@ -13,6 +13,7 @@ import mysql.connector
 from core.database import get_db_connection, db_manager
 from core.security import require_admin_login, get_serializer
 from services.dify_client import call_dify_stream
+from services.profile_generator import profile_generator
 
 logger = logging.getLogger(__name__)
 
@@ -31,11 +32,10 @@ public_router = APIRouter(
 # This is fine for this project size, but in very large projects,
 # you might pass `templates` as a dependency.
 from core.templating import templates
-
 @router.get("/", response_class=HTMLResponse)
 async def admin_dashboard(request: Request):
     """Admin dashboard."""
-    return templates.TemplateResponse("admin_dashboard.html", {"request": request, "version": "1.3.8"})
+    return templates.TemplateResponse("admin_dashboard.html", {"request": request, "version": "1.3.9"})
 
 @router.get("/config", response_class=HTMLResponse)
 async def config_interface():
@@ -127,8 +127,6 @@ async def handle_dify_test(
         if not user_id or not query:
             raise HTTPException(status_code=400, detail="user_id and query cannot be empty")
 
-        # This needs the profile_generator instance from main.py
-        from main import profile_generator
         profile_data = profile_generator.get_user_profile(db_conn, user_id)
         if "error" in profile_data:
             raise HTTPException(status_code=404, detail=f"Failed to get user profile: {profile_data['error']}")

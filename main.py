@@ -31,7 +31,7 @@ from core.security import AdminLoginRequired, admin_login_required_handler, get_
 from core.templating import templates
 from services import local_auth_service
 from services.dify_client import call_dify_stream
-from services.profile_generator import UserProfileGenerator
+from services.profile_generator import profile_generator
 from routers import admin
 
 # 在所有代码之前加载.env文件
@@ -52,7 +52,7 @@ logger = logging.getLogger(__name__)
 app = FastAPI(
     title="智能体个性化学习系统API",
     description="为Dify智能体提供用户画像查询服务，支持统一身份认证和多维度用户信息整合",
-    version="1.3.8",
+    version="1.3.9",
     docs_url="/docs",
     redoc_url="/redoc"
 )
@@ -90,9 +90,6 @@ def verify_api_key(api_key: str = Security(api_key_header)):
         )
     return api_key
 
-# 创建用户画像生成器实例
-profile_generator = UserProfileGenerator()
-
 # Include the admin router
 app.include_router(admin.router)
 app.include_router(admin.public_router)
@@ -107,7 +104,7 @@ async def root():
 @app.get("/demo", response_class=HTMLResponse)
 async def demo_root(request: Request):
     """演示环境欢迎页面，提供所有演示功能的入口。"""
-    return templates.TemplateResponse("welcome_demo.html", {"request": request, "version": "1.3.8"})
+    return templates.TemplateResponse("welcome_demo.html", {"request": request, "version": "1.3.9"})
 
 @app.get('/favicon.ico', include_in_schema=False)
 async def favicon():
@@ -118,12 +115,20 @@ async def favicon():
 async def health_check(db_conn: mysql.connector.connection.MySQLConnection = Depends(get_db_connection)):
     """健康检查端点"""
     db_status = "healthy" if db_conn and db_conn.is_connected() else "unhealthy"
+    db_output = "Database connection is healthy." if db_status == "healthy" else "Database connection failed."
 
     return {
         "status": "healthy",
         "timestamp": datetime.now().isoformat(),
         "database": db_status,
-        "version": "1.3.6"
+        "version": "1.3.9",
+        # 关键修复：添加Log字段以匹配前端期望的数据结构，防止UI崩溃。
+        # The frontend seems to expect a health log similar to Docker's health check status.
+        "Log": [
+            {
+                "Output": db_output
+            }
+        ]
     }
 
 @app.get("/get_user_profile")
