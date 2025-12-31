@@ -1,15 +1,13 @@
-from passlib.context import CryptContext
+import bcrypt
 import mysql.connector
 from typing import Optional, Dict
 import logging
 
-# 设置密码哈希算法
-pwd_context = CryptContext(schemes=["bcrypt"], deprecated="auto")
-
 def verify_password(plain_password: str, hashed_password: str) -> bool:
     """验证明文密码和哈希密码是否匹配"""
     try:
-        return pwd_context.verify(plain_password, hashed_password)
+        # 使用bcrypt直接验证密码
+        return bcrypt.checkpw(plain_password.encode('utf-8'), hashed_password.encode('utf-8'))
     except Exception as e:
         # This can happen if the hash is malformed or from a different scheme not configured in the context.
         logging.error(f"An exception occurred during password verification. This might indicate a malformed hash or a library issue. Error: {e}", exc_info=True)
@@ -17,7 +15,7 @@ def verify_password(plain_password: str, hashed_password: str) -> bool:
  
 def get_password_hash(password: str) -> str:
     """生成密码的哈希值"""
-    return pwd_context.hash(password)
+    return bcrypt.hashpw(password.encode('utf-8'), bcrypt.gensalt()).decode('utf-8')
 
 def get_user_from_db(db_conn: mysql.connector.connection.MySQLConnection, username: str) -> Optional[Dict]:
     """根据用户名从数据库获取用户信息"""
