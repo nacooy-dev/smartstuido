@@ -1,0 +1,413 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <title>登录 - HydroMind水利大智</title>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.1.3/dist/css/bootstrap.min.css" rel="stylesheet">
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.8.1/font/bootstrap-icons.css" rel="stylesheet">
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+SC:wght@300;400;500;600&display=swap" rel="stylesheet">
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+
+        body {
+            font-family: 'Noto Sans SC', sans-serif;
+            height: 100vh;
+            background: linear-gradient(135deg, #87CEEB 0%, #4682B4 50%, #1E90FF 100%);
+            /* 使用建筑工地背景图 */
+            background-image: url('data:image/svg+xml,<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 800"><rect fill="%2387CEEB" width="1200" height="800"/><g opacity="0.8"><rect fill="%23F4A460" x="0" y="600" width="1200" height="200"/><rect fill="%23D2B48C" x="200" y="300" width="800" height="300"/><rect fill="%23CD853F" x="300" y="200" width="600" height="100"/><circle fill="%23FFFFFF" cx="200" cy="150" r="80"/><circle fill="%23FFFFFF" cx="1000" cy="200" r="60"/></g></svg>');
+            background-size: cover;
+            background-position: center;
+            background-attachment: fixed;
+            position: relative;
+            overflow: hidden;
+        }
+
+        /* 背景遮罩 */
+        body::before {
+            content: '';
+            position: absolute;
+            top: 0;
+            left: 0;
+            right: 0;
+            bottom: 0;
+            background: rgba(0, 0, 0, 0.3);
+            pointer-events: none;
+            z-index: 1;
+        }
+
+        .login-container {
+            position: relative;
+            z-index: 2;
+            height: 100vh;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            padding: 20px;
+        }
+
+        .login-card {
+            background: rgba(255, 255, 255, 0.95);
+            backdrop-filter: blur(10px);
+            border-radius: 20px;
+            padding: 40px;
+            box-shadow: 0 20px 60px rgba(0, 0, 0, 0.3);
+            max-width: 450px;
+            width: 100%;
+            text-align: center;
+            position: relative;
+        }
+
+        /* 工程师人物装饰 */
+        .engineer-character {
+            position: absolute;
+            right: -80px;
+            top: -20px;
+            width: 120px;
+            height: 150px;
+            background: url('data:image/svg+xml,<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 120 150"><g transform="translate(60,75)"><circle fill="%23FFE4B5" r="25"/><rect fill="%23FFFFFF" x="-15" y="-35" width="30" height="8" rx="4"/><rect fill="%2387CEEB" x="-20" y="-10" width="40" height="50" rx="5"/><rect fill="%23FF8C00" x="-18" y="-5" width="36" height="25" rx="3"/><circle fill="%23000000" cx="-8" cy="-15" r="2"/><circle fill="%23000000" cx="8" cy="-15" r="2"/><rect fill="%23654321" x="-12" y="-25" width="24" height="3" rx="1"/></g></svg>') no-repeat center;
+            background-size: contain;
+            opacity: 0.8;
+        }
+
+        .school-info {
+            margin-bottom: 30px;
+        }
+
+        .school-name {
+            color: #666;
+            font-size: 14px;
+            font-weight: 400;
+            margin-bottom: 10px;
+        }
+
+        .app-title {
+            font-size: 2.2rem;
+            font-weight: 600;
+            background: linear-gradient(135deg, #1E90FF, #4682B4);
+            -webkit-background-clip: text;
+            -webkit-text-fill-color: transparent;
+            background-clip: text;
+            margin-bottom: 10px;
+            line-height: 1.2;
+        }
+
+        .app-subtitle {
+            color: #666;
+            font-size: 16px;
+            font-weight: 300;
+            margin-bottom: 30px;
+        }
+
+        .login-form h3 {
+            color: #333;
+            margin-bottom: 20px;
+            font-weight: 500;
+        }
+
+        .form-group {
+            margin-bottom: 20px;
+            text-align: left;
+        }
+
+        .form-label {
+            display: block;
+            margin-bottom: 8px;
+            color: #333;
+            font-weight: 500;
+            font-size: 14px;
+        }
+
+        .form-control {
+            width: 100%;
+            padding: 12px 16px;
+            border: 2px solid #e9ecef;
+            border-radius: 10px;
+            font-size: 16px;
+            transition: all 0.3s;
+            background: rgba(255, 255, 255, 0.9);
+        }
+
+        .form-control:focus {
+            outline: none;
+            border-color: #1E90FF;
+            box-shadow: 0 0 0 3px rgba(30, 144, 255, 0.1);
+            background: white;
+        }
+
+        .form-control::placeholder {
+            color: #999;
+        }
+
+        .login-button {
+            width: 100%;
+            padding: 14px;
+            background: linear-gradient(135deg, #1E90FF, #4682B4);
+            color: white;
+            border: none;
+            border-radius: 10px;
+            font-size: 16px;
+            font-weight: 500;
+            cursor: pointer;
+            transition: all 0.3s;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            gap: 8px;
+            margin-bottom: 20px;
+        }
+
+        .login-button:hover {
+            transform: translateY(-2px);
+            box-shadow: 0 8px 25px rgba(30, 144, 255, 0.3);
+        }
+
+        .login-button:disabled {
+            background: #ccc;
+            cursor: not-allowed;
+            transform: none;
+        }
+
+        .error-message {
+            background: rgba(220, 53, 69, 0.1);
+            color: #dc3545;
+            padding: 12px;
+            border-radius: 8px;
+            margin-bottom: 15px;
+            font-size: 14px;
+            display: none;
+        }
+
+        .demo-accounts {
+            background: rgba(30, 144, 255, 0.05);
+            border: 1px solid rgba(30, 144, 255, 0.2);
+            border-radius: 10px;
+            padding: 15px;
+            margin-top: 20px;
+            text-align: left;
+        }
+
+        .demo-accounts h4 {
+            font-size: 14px;
+            color: #1E90FF;
+            margin-bottom: 8px;
+            font-weight: 500;
+        }
+
+        .demo-accounts p {
+            font-size: 12px;
+            color: #666;
+            margin: 4px 0;
+            cursor: pointer;
+            padding: 4px 8px;
+            border-radius: 4px;
+            transition: background 0.2s;
+        }
+
+        .demo-accounts p:hover {
+            background: rgba(30, 144, 255, 0.1);
+        }
+
+        /* 加载动画 */
+        .loading-spinner {
+            width: 20px;
+            height: 20px;
+            border: 2px solid rgba(255, 255, 255, 0.3);
+            border-radius: 50%;
+            border-top-color: white;
+            animation: spin 1s ease-in-out infinite;
+        }
+
+        @keyframes spin {
+            to { transform: rotate(360deg); }
+        }
+
+        /* 响应式设计 */
+        @media (max-width: 768px) {
+            .login-card {
+                margin: 10px;
+                padding: 30px 20px;
+            }
+            
+            .app-title {
+                font-size: 1.8rem;
+            }
+            
+            .engineer-character {
+                display: none;
+            }
+        }
+
+        /* 入场动画 */
+        @keyframes slideInUp {
+            from {
+                opacity: 0;
+                transform: translateY(30px);
+            }
+            to {
+                opacity: 1;
+                transform: translateY(0);
+            }
+        }
+
+        .login-card {
+            animation: slideInUp 0.6s ease-out;
+        }
+    </style>
+</head>
+<body>
+    <div class="login-container">
+        <div class="login-card">
+            <div class="engineer-character"></div>
+            
+            <div class="school-info">
+                <div class="school-name">四川水利职业技术学院</div>
+                <h1 class="app-title">HydroMind水利大智</h1>
+                <p class="app-subtitle">智能水利工程助手</p>
+            </div>
+
+            <div class="login-form">
+                <h3>欢迎登录</h3>
+
+                <div class="error-message" id="error-message">
+                    <i class="bi bi-exclamation-triangle"></i>
+                    <span id="error-text">登录失败，请检查用户名和密码</span>
+                </div>
+
+                <form id="loginForm">
+                    <div class="form-group">
+                        <label for="username" class="form-label">
+                            <i class="bi bi-person"></i> 用户名
+                        </label>
+                        <input type="text" class="form-control" id="username" 
+                               placeholder="请输入您的用户名" required>
+                    </div>
+
+                    <div class="form-group">
+                        <label for="password" class="form-label">
+                            <i class="bi bi-lock"></i> 密码
+                        </label>
+                        <input type="password" class="form-control" id="password" 
+                               placeholder="请输入您的密码" required>
+                    </div>
+
+                    <button type="submit" class="login-button" id="login-btn">
+                        <span class="btn-text">登录系统</span>
+                        <div class="loading-spinner" style="display: none;"></div>
+                    </button>
+                </form>
+
+                <div class="demo-accounts">
+                    <h4><i class="bi bi-info-circle"></i> 演示账户</h4>
+                    <p><strong>用户名:</strong> zhangsan <strong>密码:</strong> password123</p>
+                    <p><strong>用户名:</strong> lixiaoming <strong>密码:</strong> password123</p>
+                    <p><strong>用户名:</strong> liuyinghong <strong>密码:</strong> password123</p>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        const loginForm = document.getElementById('loginForm');
+        const loginBtn = document.getElementById('login-btn');
+        const btnText = loginBtn.querySelector('.btn-text');
+        const loadingSpinner = loginBtn.querySelector('.loading-spinner');
+        const errorMessage = document.getElementById('error-message');
+        const errorText = document.getElementById('error-text');
+
+        function showError(message) {
+            errorText.textContent = message;
+            errorMessage.style.display = 'block';
+            setTimeout(() => {
+                errorMessage.style.display = 'none';
+            }, 5000);
+        }
+
+        function setLoading(loading) {
+            if (loading) {
+                loginBtn.disabled = true;
+                btnText.style.display = 'none';
+                loadingSpinner.style.display = 'block';
+            } else {
+                loginBtn.disabled = false;
+                btnText.style.display = 'block';
+                loadingSpinner.style.display = 'none';
+            }
+        }
+
+        loginForm.addEventListener('submit', async (e) => {
+            e.preventDefault();
+            
+            const username = document.getElementById('username').value.trim();
+            const password = document.getElementById('password').value;
+
+            if (!username || !password) {
+                showError('请输入用户名和密码');
+                return;
+            }
+
+            setLoading(true);
+            errorMessage.style.display = 'none';
+
+            try {
+                const response = await fetch('/login', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+                    body: `username=${encodeURIComponent(username)}&password=${encodeURIComponent(password)}`
+                });
+
+                if (response.ok) {
+                    // 登录成功，重定向到聊天页面
+                    window.location.href = '/chat';
+                } else if (response.status === 303) {
+                    // 检查重定向位置
+                    const location = response.headers.get('location') || response.url;
+                    if (location.includes('error=1')) {
+                        showError('用户名或密码错误，请重试');
+                    } else {
+                        window.location.href = location;
+                    }
+                } else {
+                    showError('登录失败，请检查用户名和密码');
+                }
+            } catch (error) {
+                console.error('Login error:', error);
+                showError('网络连接错误，请稍后重试');
+            } finally {
+                setLoading(false);
+            }
+        });
+
+        // 自动聚焦用户名输入框
+        document.getElementById('username').focus();
+
+        // 回车键快捷登录
+        document.addEventListener('keypress', (e) => {
+            if (e.key === 'Enter' && !loginBtn.disabled) {
+                loginForm.dispatchEvent(new Event('submit'));
+            }
+        });
+
+        // 演示账户快速填充
+        document.querySelectorAll('.demo-accounts p').forEach(p => {
+            p.addEventListener('click', () => {
+                const text = p.textContent;
+                const usernameMatch = text.match(/用户名:\s*(\w+)/);
+                const passwordMatch = text.match(/密码:\s*(\w+)/);
+                
+                if (usernameMatch && passwordMatch) {
+                    document.getElementById('username').value = usernameMatch[1];
+                    document.getElementById('password').value = passwordMatch[1];
+                    document.getElementById('username').focus();
+                }
+            });
+        });
+    </script>
+</body>
+</html>

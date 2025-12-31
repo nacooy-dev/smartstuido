@@ -52,7 +52,7 @@ logger = logging.getLogger(__name__)
 app = FastAPI(
     title="智能体个性化学习系统API",
     description="为Dify智能体提供用户画像查询服务，支持统一身份认证和多维度用户信息整合",
-    version="1.3.9",
+    version="3.0.0",
     docs_url="/docs",
     redoc_url="/redoc"
 )
@@ -104,7 +104,7 @@ async def root():
 @app.get("/demo", response_class=HTMLResponse)
 async def demo_root(request: Request):
     """演示环境欢迎页面，提供所有演示功能的入口。"""
-    return templates.TemplateResponse("welcome_demo.html", {"request": request, "version": "1.3.9"})
+    return templates.TemplateResponse("welcome_demo.html", {"request": request, "version": "3.0.0"})
 
 @app.get('/favicon.ico', include_in_schema=False)
 async def favicon():
@@ -121,7 +121,7 @@ async def health_check(db_conn: mysql.connector.connection.MySQLConnection = Dep
         "status": "healthy",
         "timestamp": datetime.now().isoformat(),
         "database": db_status,
-        "version": "1.3.9",
+        "version": "3.0.0",
         # 关键修复：添加Log字段以匹配前端期望的数据结构，防止UI崩溃。
         # The frontend seems to expect a health log similar to Docker's health check status.
         "Log": [
